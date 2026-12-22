@@ -1,7 +1,8 @@
 # Luna
 
 A tiny native Windows screen recorder that lives in the system tray. It records
-the screen, the microphone and system audio into a small `.wmv` file.
+the screen, the microphone and system audio into a small `.wmv` file, or only the
+sound into an `.mp3` file.
 
 ![Luna's bar, menu and floating status](docs/preview.png)
 
@@ -12,7 +13,7 @@ the screen, the microphone and system audio into a small `.wmv` file.
 
 Recordings are saved to `Videos\Luna\Luna_YYYY-MM-DD_HH-mm-ss.wmv`. Click
 the moon for a small bar with the record button. Right-click it, or press the three
-dots in the bar, for the menu: screen, quality, recordings, settings and exit. Luna
+dots in the bar, for the menu: what to record, quality, recordings, settings and exit. Luna
 needs no installation, no administrator rights and no network connection.
 
 | Quality | Picture up to | Frames/s up to | Video target | Audio | Good for |
@@ -20,6 +21,22 @@ needs no installation, no administrator rights and no network connection.
 | Extreme | 960 x 540 | 10 | 60 kbps | 20 kbps | mostly static content |
 | **Compact** (default) | 1280 x 720 | 20 | 160 kbps | 32 kbps | meetings, interviews, tutorials |
 | Clear | 1920 x 1080 | 30 | 400 kbps | 48 kbps | smooth motion, small text |
+
+## Recording only sound
+
+Choose **Record**, then **Sound only** in the menu. Luna then records the microphone and
+the computer's sound without the screen, and a small wave replaces the red dot in the bar
+and the capsule. Everything else stays the same: shortcuts, pausing, naming, discarding.
+Luna remembers the choice until you pick a screen again.
+
+The result is an `.mp3` file, mono, which practically every phone, computer and
+transcription service can open.
+
+| Quality | Bitrate | Size per hour |
+|---|---|---|
+| Extreme | 48 kbps | 21 MB |
+| **Compact** (default) | 64 kbps | 28 MB |
+| Clear | 96 kbps | 41 MB |
 
 ## Naming a recording
 
@@ -62,7 +79,8 @@ full-screen share.
   bar and the capsule keep working.
 - While a recording is running its file is called `*.recording.wmv`. If Luna or
   Windows crashes, that file remains and is playable except for about the last
-  5 seconds, but has no seek index.
+  5 seconds, but has no seek index. A sound-only recording (`*.recording.mp3`) loses
+  less than a second and needs no repair.
 - When the disk is nearly full (under 50 MB free), Luna stops and saves.
 - When the computer sleeps, the recording pauses and continues after wake-up.
 - Settings are stored in `Luna.ini` next to `Luna.exe`, or in
@@ -99,7 +117,7 @@ copy of `Luna.exe` in its own folder, with a `Luna.ini` whose `OutputDirectory`
 points to a scratch folder. These tests record your actual screen and microphone.
 
 ```powershell
-LunaTest unit                                  # layout, bitrate and audio timeline logic
+LunaTest unit                                  # layout, bitrate, audio timeline and file writing
 LunaTest audio                                 # levels of every microphone; stores nothing
 LunaTest record C:\t\Luna.exe C:\t\rec 60 2    # 60 s with 2 pauses: RAM, CPU, file checks
 LunaTest robust C:\t\Luna.exe C:\t             # crash, shutdown, sleep, bad folder, key mashing
@@ -108,6 +126,9 @@ LunaTest show sync 40 0 0 1920 1080            # flash + beep window; record it,
 LunaTest sync C:\t\rec\Luna_....wmv            # audio/video offset
 EncodeBench out.wmv typing Compact 600         # offline size benchmark for one workload
 ```
+
+With `SoundOnly=1` in that `Luna.ini`, `record`, `robust` and `cycles` test sound-only
+recordings.
 
 For long-duration checks run `LunaTest record ... 3600` (or 28800) and compare
 the memory, handle and thread counts it prints.

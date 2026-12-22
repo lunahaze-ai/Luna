@@ -7,6 +7,7 @@
 //   LunaTest record <Luna.exe> <folder> <seconds> [pauses]  one recording with measurements
 //   LunaTest robust <Luna.exe> <folder> [crash]           failure handling; rewrites Luna.ini next to the exe
 //   LunaTest cycles <Luna.exe> <folder> <count>           repeated start/stop, leak check
+// With SoundOnly=1 in the Luna.ini next to Luna.exe, record, robust and cycles expect .mp3 files.
 // The driver talks to Luna through the same window messages Windows sends.
 #include <mfapi.h>
 #include <mfidl.h>
@@ -31,10 +32,13 @@
 #include "encoding/KeyFramePolicy.h"
 #include "encoding/RecordingWriter.h"
 #include "recording/Fingerprint.h"
+#include "recording/Profile.h"
 #include "recording/RecordingFile.h"
 using namespace luna;
 
 static int failures = 0;
+static bool soundOnly = false;  // files are .mp3 and have no pictures
+static std::wstring named(const wchar_t* stem) { return std::wstring(stem) + (soundOnly ? L".mp3" : L".wmv"); }
 #define EXPECT(c) do { if (!(c)) { ++failures; printf("  FAILED line %d: %s\n", __LINE__, #c); } } while (0)
 
 // ---------------------------------------------------------------- unit tests
@@ -127,7 +131,7 @@ static void testFingerprint() {
 
 static void testRename() {
     const auto is = [](const wchar_t* typed, const wchar_t* expected) { const std::wstring got = cleanFileName(typed); if (got != expected) printf("  '%ls' -> '%ls'\n", typed, got.c_str()); EXPECT(got == expected); };
-    is(L"  Team call 10:30? ", L"Team call 10-30"); is(L"a/b\\c|d", L"a-b-c-d"); is(L"..\\..\\evil", L"..-..-evil"); is(L"Demo.WMV", L"Demo"); is(L"v1.2", L"v1.2"); is(L"end. . .", L"end"); is(L" ?*\"<> ", L""); is(L".wmv", L""); is(L"", L"");
+    is(L"  Team call 10:30? ", L"Team call 10-30"); is(L"a/b\\c|d", L"a-b-c-d"); is(L"..\\..\\evil", L"..-..-evil"); is(L"Demo.WMV", L"Demo"); is(L"v1.2", L"v1.2"); is(L"end. . .", L"end"); is(L" ?*\"<> ", L""); is(L"Memo.mp3", L"Memo"); is(L".wmv", L""); is(L"", L"");
     is(L"con", L"_con"); is(L"COM1.x", L"_COM1.x"); is(L"Console", L"Console"); is(L"\u6708 \u00e9", L"\u6708 \u00e9"); EXPECT(cleanFileName(std::wstring(500, L'x')).size() == 120);
     wchar_t temp[MAX_PATH]; GetTempPathW(MAX_PATH, temp); const std::wstring dir = std::wstring(temp) + L"LunaRename" + std::to_wstring(GetCurrentProcessId()) + L"\\"; CreateDirectoryW(dir.c_str(), nullptr);
     const auto make = [&](const wchar_t* n) { CloseHandle(CreateFileW((dir + n).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr)); return dir + n; };
@@ -137,6 +141,7 @@ static void testRename() {
     EXPECT(renameRecording(path, L"one") == S_FALSE); EXPECT(renameRecording(path, L"One") == S_OK && path == dir + L"One.wmv"); EXPECT(renameRecording(path, L" ") == HRESULT_FROM_WIN32(ERROR_INVALID_NAME));
     HANDLE open = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); EXPECT(renameRecording(path, L"three") == HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION)); CloseHandle(open);
     EXPECT(renameRecording(path, L"\u6708 call 9:00") == S_OK && there(L"\u6708 call 9-00.wmv") && !there(L"one.wmv")); DeleteFileW(path.c_str()); EXPECT(renameRecording(path, L"x") == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND));
+    path = make(L"sound.mp3"); EXPECT(renameRecording(path, L"Interview") == S_OK && path == dir + L"Interview.mp3"); DeleteFileW(path.c_str());
     DeleteFileW((dir + L"two.wmv").c_str()); EXPECT(RemoveDirectoryW(dir.c_str()));
 }
 
@@ -152,10 +157,11 @@ static Track decode(const wchar_t* path, const char* dump = nullptr, double at =
     ComPtr<IMFMediaType> v, au, cv, ca; MFCreateMediaType(&v); v->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video); v->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
     MFCreateMediaType(&au); au->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio); au->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM); au->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
     const DWORD V = DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), A = DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
-    if (FAILED(r->SetCurrentMediaType(V, nullptr, v.Get())) || FAILED(r->SetCurrentMediaType(A, nullptr, au.Get()))) { printf("  streams missing\n"); return t; }
-    r->GetCurrentMediaType(V, &cv); MFGetAttributeSize(cv.Get(), MF_MT_FRAME_SIZE, &t.w, &t.h); r->GetCurrentMediaType(A, &ca); ca->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &t.rate); ca->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &t.ch);
-    UINT32 stride = 0; cv->GetUINT32(MF_MT_DEFAULT_STRIDE, &stride); PROPVARIANT d; PropVariantInit(&d); r->GetPresentationAttribute(DWORD(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &d); t.duration = d.uhVal.QuadPart / 1e7;
-    for (int open = 2; open;) {
+    const std::wstring name = path; const bool pictures = !name.ends_with(L".mp3");
+    if ((pictures && FAILED(r->SetCurrentMediaType(V, nullptr, v.Get()))) || FAILED(r->SetCurrentMediaType(A, nullptr, au.Get()))) { printf("  streams missing\n"); return t; }
+    if (pictures) { r->GetCurrentMediaType(V, &cv); MFGetAttributeSize(cv.Get(), MF_MT_FRAME_SIZE, &t.w, &t.h); } r->GetCurrentMediaType(A, &ca); ca->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &t.rate); ca->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &t.ch);
+    UINT32 stride = 0; if (cv) cv->GetUINT32(MF_MT_DEFAULT_STRIDE, &stride); PROPVARIANT d; PropVariantInit(&d); r->GetPresentationAttribute(DWORD(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &d); t.duration = d.uhVal.QuadPart / 1e7;
+    for (int open = pictures ? 2 : 1; open;) {
         DWORD stream = 0, flags = 0; LONGLONG ts = 0; ComPtr<IMFSample> s; hr = r->ReadSample(DWORD(MF_SOURCE_READER_ANY_STREAM), 0, &stream, &flags, &ts, &s);
         if (FAILED(hr)) { printf("  decode error %08lx\n", hr); return t; } if (flags & MF_SOURCE_READERF_ENDOFSTREAM) --open; if (!s) continue;
         ComPtr<IMFMediaBuffer> b; s->ConvertToContiguousBuffer(&b); BYTE* p; DWORD n; b->Lock(&p, nullptr, &n); GUID major{}; ComPtr<IMFMediaType> mt; r->GetCurrentMediaType(stream, &mt); mt->GetGUID(MF_MT_MAJOR_TYPE, &major);
@@ -167,7 +173,7 @@ static Track decode(const wchar_t* path, const char* dump = nullptr, double at =
         b->Unlock();
     }
     // Seeking must land close to the requested position.
-    if (t.duration > 4) { PROPVARIANT pos; PropVariantInit(&pos); pos.vt = VT_I8; pos.hVal.QuadPart = LONGLONG(t.duration / 2 * 1e7); hr = r->SetCurrentPosition(GUID_NULL, pos); LONGLONG ts = 0; DWORD f; ComPtr<IMFSample> s; if (SUCCEEDED(hr)) hr = r->ReadSample(V, 0, nullptr, &f, &ts, &s); printf("  seek to %.1f s: %s, landed at %.1f s\n", t.duration / 2, SUCCEEDED(hr) && s ? "ok" : "FAILED", ts / 1e7); EXPECT(SUCCEEDED(hr) && s); }
+    if (t.duration > 4) { PROPVARIANT pos; PropVariantInit(&pos); pos.vt = VT_I8; pos.hVal.QuadPart = LONGLONG(t.duration / 2 * 1e7); hr = r->SetCurrentPosition(GUID_NULL, pos); LONGLONG ts = 0; DWORD f; ComPtr<IMFSample> s; if (SUCCEEDED(hr)) hr = r->ReadSample(pictures ? V : A, 0, nullptr, &f, &ts, &s); printf("  seek to %.1f s: %s, landed at %.1f s\n", t.duration / 2, SUCCEEDED(hr) && s ? "ok" : "FAILED", ts / 1e7); EXPECT(SUCCEEDED(hr) && s && (pictures || fabs(ts / 1e7 - t.duration / 2) < 0.5)); }
     t.ok = true; return t;
 }
 // Writes 40 s of pictures and sound. `lag` seconds of sound (or, if negative, of pictures) arrive late.
@@ -208,7 +214,7 @@ static Track verify(const wchar_t* path, double expected, const char* dump = nul
     double gap = 0; bool ordered = true; for (size_t i = 1; i < t.times.size(); ++i) { gap = (std::max)(gap, (t.times[i] - t.times[i - 1]) / 1e7); ordered &= t.times[i] > t.times[i - 1]; }
     const double audio = double(t.pcm.size()) / t.ch / t.rate; double rms = 0; for (int16_t s : t.pcm) rms += double(s) * s; rms = sqrt(rms / (std::max)(size_t(1), t.pcm.size())) / 32768;
     printf("  %ls: %ux%u, %.2f s, %zu frames (first %.2f, last %.2f, max gap %.2f), audio %.2f s %u Hz x%u rms %.4f, %.2f MB = %.1f MB/h\n", wcsrchr(path, L'\\') ? wcsrchr(path, L'\\') + 1 : path, t.w, t.h, t.duration, t.times.size(), t.times.empty() ? -1 : t.times.front() / 1e7, t.times.empty() ? -1 : t.times.back() / 1e7, gap, audio, t.rate, t.ch, rms, fa.nFileSizeLow / 1048576., fa.nFileSizeLow / 1048576. / t.duration * 3600);
-    EXPECT(ordered); EXPECT(!t.times.empty() && fabs(t.times.back() / 1e7 - audio) < 0.6); if (expected > 0) EXPECT(fabs(t.duration - expected) < 0.7); return t;
+    EXPECT(ordered); if (t.w) EXPECT(!t.times.empty() && fabs(t.times.back() / 1e7 - audio) < 0.6); else EXPECT(fabs(t.duration - audio) < 0.2); if (expected > 0) EXPECT(fabs(t.duration - expected) < 0.7); return t;
 }
 static void sync(const wchar_t* path) {
     const Track t = verify(path, 0); if (!t.ok) return; const int block = t.rate / 200; std::vector<double> beeps, flashes; double top = 0; std::vector<double> level;
@@ -252,33 +258,33 @@ struct Luna {
     std::vector<std::wstring> files(const wchar_t* pattern) const { std::vector<std::wstring> r; WIN32_FIND_DATAW d; HANDLE h = FindFirstFileW((folder + L"\\" + pattern).c_str(), &d); if (h != INVALID_HANDLE_VALUE) { do r.push_back(folder + L"\\" + d.cFileName); while (FindNextFileW(h, &d)); FindClose(h); } std::sort(r.begin(), r.end()); return r; }
     void startStop() const { PostMessageW(window, WM_HOTKEY, 1, 0); }
     void pauseResume() const { PostMessageW(window, WM_HOTKEY, 2, 0); }
-    double waitFor(bool recording, int timeoutMs) const { const Ticks t0 = nowTicks(); while (files(L"*.recording.wmv").empty() == recording) { if (nowTicks() - t0 > timeoutMs * kTicksPerMs) return -1; Sleep(2); } return (nowTicks() - t0) / 1e4; }
+    double waitFor(bool recording, int timeoutMs) const { const Ticks t0 = nowTicks(); while (files(named(L"*.recording").c_str()).empty() == recording) { if (nowTicks() - t0 > timeoutMs * kTicksPerMs) return -1; Sleep(2); } return (nowTicks() - t0) / 1e4; }
     bool quit() { PostMessageW(window, WM_CLOSE, 0, 0); const bool ok = WaitForSingleObject(p.hProcess, 15000) == WAIT_OBJECT_0; DWORD code = 99; GetExitCodeProcess(p.hProcess, &code); if (!ok) TerminateProcess(p.hProcess, 1); return ok && code == 0; }
 };
 static void record(const wchar_t* exe, const wchar_t* folder, int seconds, int pauses) {
-    Luna l; l.folder = folder; const auto before = l.files(L"*.wmv"); EXPECT(l.launch(exe)); if (!l.window) return; Sleep(1500); l.print("idle"); { const double c = l.cpu(); Sleep(2000); printf("  idle CPU %.3f s in 2 s\n", l.cpu() - c); }
+    Luna l; l.folder = folder; const auto before = l.files(named(L"*").c_str()); EXPECT(l.launch(exe)); if (!l.window) return; Sleep(1500); l.print("idle"); { const double c = l.cpu(); Sleep(2000); printf("  idle CPU %.3f s in 2 s\n", l.cpu() - c); }
     l.startStop(); const double began = l.waitFor(true, 5000); printf("  file opened after %.0f ms\n", began); EXPECT(began >= 0); Sleep(500); const Ticks t0 = nowTicks(); const double c0 = l.cpu(); SIZE_T peak = 0, sum = 0; int n = 0; double paused = 0;
     for (int i = 0; i < pauses; ++i) { Sleep(seconds * 1000 / (pauses + 1)); l.pauseResume(); const Ticks a = nowTicks(); Sleep(1500); l.pauseResume(); paused += (nowTicks() - a) / 1e7; Sleep(400); }
     double peakCpu = 0, lastCpu = l.cpu(); while (nowTicks() - t0 < (seconds + paused) * 1e7) { const auto m = l.memory(); peak = (std::max)(peak, m.PrivateWorkingSetSize); sum += m.PrivateWorkingSetSize; ++n; Sleep(500); const double c = l.cpu(); peakCpu = (std::max)(peakCpu, (c - lastCpu) / 0.5); lastCpu = c; }
     SYSTEM_INFO si; GetSystemInfo(&si); const double wall = (nowTicks() - t0) / 1e7, cores = si.dwNumberOfProcessors; l.print("recording"); printf("  recording: private WS avg %.1f MB, peak %.1f MB; CPU avg %.2f%% of machine (%.1f%% of one core), peak %.2f%%\n", n ? sum / n / 1048576. : 0, peak / 1048576., (l.cpu() - c0) / wall * 100 / cores, (l.cpu() - c0) / wall * 100, peakCpu * 100 / cores);
     EXPECT(peak < 50u << 20); l.startStop(); const double done = l.waitFor(false, 15000); printf("  saved after %.0f ms\n", done); EXPECT(done >= 0); Sleep(1500); l.print("after"); { const double c = l.cpu(); Sleep(2000); printf("  idle CPU %.3f s in 2 s\n", l.cpu() - c); }
-    EXPECT(l.quit()); for (const auto& f : l.files(L"*.wmv")) if (std::find(before.begin(), before.end(), f) == before.end()) verify(f.c_str(), wall + 0.5 - paused);
+    EXPECT(l.quit()); for (const auto& f : l.files(named(L"*").c_str())) if (std::find(before.begin(), before.end(), f) == before.end()) verify(f.c_str(), wall + 0.5 - paused);
 }
 static void cycles(const wchar_t* exe, const wchar_t* folder, int count) {
-    Luna l; l.folder = folder; EXPECT(l.launch(exe)); if (!l.window) return; Sleep(1000); l.print("idle"); int bad = 0; DWORD earlyHandles = 0; const size_t had = l.files(L"*.wmv").size();
+    Luna l; l.folder = folder; EXPECT(l.launch(exe)); if (!l.window) return; Sleep(1000); l.print("idle"); int bad = 0; DWORD earlyHandles = 0; const size_t had = l.files(named(L"*").c_str()).size();
     for (int i = 1; i <= count; ++i) { l.startStop(); if (l.waitFor(true, 5000) < 0) { ++bad; break; } Sleep(250); l.startStop(); if (l.waitFor(false, 10000) < 0) { ++bad; break; } Sleep(350); if (i == 5 || i % 20 == 0) { char s[16]; sprintf_s(s, "cycle %d", i); l.print(s); } if (i == count / 2) earlyHandles = l.handles(); }
     // Memory warms up over the first 200 or so recordings and then stays level, so check a ceiling rather than a slope.
     // The driver keeps one event per recording (docs/PERFORMANCE.md).
     { const double mb = l.memory().PrivateUsage / 1048576., h = (double(l.handles()) - double(earlyHandles)) / (count - count / 2); printf("  finally %.1f MB committed; %+.2f handles per cycle\n", mb, h); EXPECT(mb < 24 && h < 1.5); }
-    const auto made = l.files(L"*.wmv"); printf("  %zu files from %d cycles\n", made.size() - had, count); EXPECT(!bad && made.size() - had == size_t(count)); int broken = 0; EXPECT(l.quit());
-    for (size_t i = had; i < made.size(); i += (std::max)(size_t(1), made.size() / 10)) { const Track t = decode(made[i].c_str()); broken += !t.ok || t.times.empty() || t.pcm.empty(); } EXPECT(broken == 0);
+    const auto made = l.files(named(L"*").c_str()); printf("  %zu files from %d cycles\n", made.size() - had, count); EXPECT(!bad && made.size() - had == size_t(count)); int broken = 0; EXPECT(l.quit());
+    for (size_t i = had; i < made.size(); i += (std::max)(size_t(1), made.size() / 10)) { const Track t = decode(made[i].c_str()); broken += !t.ok || (!soundOnly && t.times.empty()) || t.pcm.empty(); } EXPECT(broken == 0);
 }
 
 static void robust(const std::wstring& exe, const std::wstring& root, bool crashOnly) {
     const std::wstring ini = exe.substr(0, exe.find_last_of(L'\\') + 1) + L"Luna.ini";
     const auto folder = [&](const std::wstring& f) { WritePrivateProfileStringW(L"Luna", L"OutputDirectory", f.c_str(), ini.c_str()); };
     const auto fresh = [&](const wchar_t* name) { const std::wstring f = root + L"\\" + name; folder(f); Luna l; l.folder = f; return l; };
-    const auto only = [&](Luna& l, double seconds) { const auto f = l.files(L"*.wmv"); EXPECT(f.size() == 1); if (f.size() == 1) verify(f[0].c_str(), seconds); };
+    const auto only = [&](Luna& l, double seconds) { const auto f = l.files(named(L"*").c_str()); EXPECT(f.size() == 1); if (f.size() == 1) verify(f[0].c_str(), seconds); };
     const auto recordFor = [](Luna& l, int ms) { l.startStop(); EXPECT(l.waitFor(true, 5000) >= 0); Sleep(ms); };
 
     if (!crashOnly) {
@@ -292,15 +298,15 @@ static void robust(const std::wstring& exe, const std::wstring& root, bool crash
     printf("unavailable folder: no recording, still usable afterwards\n");
     { folder(L"Q:\\missing\\folder"); Luna l; l.folder = root; EXPECT(l.launch(exe.c_str())); l.startStop(); Sleep(1500); EXPECT(WaitForSingleObject(l.p.hProcess, 0) == WAIT_TIMEOUT); l.print("after failure"); EXPECT(l.quit()); }
     printf("system shutdown while recording\n");
-    { Luna l = fresh(L"shutdown"); EXPECT(l.launch(exe.c_str())); recordFor(l, 2000); EXPECT(SendMessageW(l.window, WM_QUERYENDSESSION, 0, 0)); SendMessageW(l.window, WM_ENDSESSION, TRUE, 0); EXPECT(l.files(L"*.recording.wmv").empty()); only(l, 2.1); EXPECT(l.quit()); }
+    { Luna l = fresh(L"shutdown"); EXPECT(l.launch(exe.c_str())); recordFor(l, 2000); EXPECT(SendMessageW(l.window, WM_QUERYENDSESSION, 0, 0)); SendMessageW(l.window, WM_ENDSESSION, TRUE, 0); EXPECT(l.files(named(L"*.recording").c_str()).empty()); only(l, 2.1); EXPECT(l.quit()); }
     printf("sleep and wake-up: slept time is not in the file\n");
     { Luna l = fresh(L"sleep"); EXPECT(l.launch(exe.c_str())); recordFor(l, 2000); PostMessageW(l.window, WM_POWERBROADCAST, PBT_APMSUSPEND, 0); Sleep(2500); PostMessageW(l.window, WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, 0); Sleep(1500); l.startStop(); EXPECT(l.waitFor(false, 8000) >= 0); EXPECT(l.quit()); only(l, 3.6); }
     printf("stop while paused; stop during start; key mashing\n");
-    { Luna l = fresh(L"mash"); EXPECT(l.launch(exe.c_str())); recordFor(l, 1500); l.pauseResume(); Sleep(700); l.startStop(); EXPECT(l.waitFor(false, 8000) >= 0); Sleep(400); only(l, 1.6); l.startStop(); l.startStop(); Sleep(1500); EXPECT(l.files(L"*.recording.wmv").empty());
-      srand(7); for (int i = 0; i < 60; ++i) { rand() % 3 ? l.pauseResume() : l.startStop(); Sleep(rand() % 120); } Sleep(1500); EXPECT(WaitForSingleObject(l.p.hProcess, 0) == WAIT_TIMEOUT); EXPECT(l.quit()); EXPECT(l.files(L"*.recording.wmv").empty()); int bad = 0; const auto f = l.files(L"*.wmv"); for (const auto& x : f) bad += !decode(x.c_str()).ok; printf("  %zu files, %d unreadable\n", f.size(), bad); EXPECT(!bad); }
+    { Luna l = fresh(L"mash"); EXPECT(l.launch(exe.c_str())); recordFor(l, 1500); l.pauseResume(); Sleep(700); l.startStop(); EXPECT(l.waitFor(false, 8000) >= 0); Sleep(400); only(l, 1.6); l.startStop(); l.startStop(); Sleep(1500); EXPECT(l.files(named(L"*.recording").c_str()).empty()); for (const auto& x : l.files(L"*")) if (!x.ends_with(L".")) EXPECT(decode(x.c_str()).ok);
+      srand(7); for (int i = 0; i < 60; ++i) { rand() % 3 ? l.pauseResume() : l.startStop(); Sleep(rand() % 120); } Sleep(1500); EXPECT(WaitForSingleObject(l.p.hProcess, 0) == WAIT_TIMEOUT); EXPECT(l.quit()); EXPECT(l.files(named(L"*.recording").c_str()).empty()); int bad = 0; const auto f = l.files(named(L"*").c_str()); for (const auto& x : f) bad += !decode(x.c_str()).ok; printf("  %zu files, %d unreadable\n", f.size(), bad); EXPECT(!bad); }
     }
     printf("killed while recording: the partial file survives\n");
-    { Luna l = fresh(L"crash"); EXPECT(l.launch(exe.c_str())); recordFor(l, 25'000); TerminateProcess(l.p.hProcess, 1); Sleep(300); const auto f = l.files(L"*.recording.wmv"); EXPECT(f.size() == 1); if (f.size() == 1) { const Track t = decode(f[0].c_str()); printf("  readable %d, %zu frames up to %.1f s, %.1f s of audio, reported duration %.1f s\n", t.ok, t.times.size(), t.times.empty() ? 0 : t.times.back() / 1e7, t.rate ? double(t.pcm.size()) / t.ch / t.rate : 0, t.duration); EXPECT(t.ok && !t.times.empty() && t.times.back() / 1e7 > 25 - 8); } }
+    { Luna l = fresh(L"crash"); EXPECT(l.launch(exe.c_str())); recordFor(l, 25'000); TerminateProcess(l.p.hProcess, 1); Sleep(300); const auto f = l.files(named(L"*.recording").c_str()); EXPECT(f.size() == 1); if (f.size() == 1) { const Track t = decode(f[0].c_str()); printf("  readable %d, %zu frames up to %.1f s, %.1f s of audio, reported duration %.1f s\n", t.ok, t.times.size(), t.times.empty() ? 0 : t.times.back() / 1e7, t.rate ? double(t.pcm.size()) / t.ch / t.rate : 0, t.duration); EXPECT(t.ok && (soundOnly ? double(t.pcm.size()) / t.ch / t.rate : t.times.empty() ? 0 : t.times.back() / 1e7) > 25 - 8); } }
 }
 
 // Lets the probe present any endpoint as the "default" without changing the system.
@@ -325,10 +331,37 @@ static void audio() {
     for (UINT i = 0; i < n; ++i) { d.Reset(); if (SUCCEEDED(all->Item(i, &d))) level("microphone", d.Get(), AudioSource::Kind::Microphone); }
 }
 
+// 40 s of a 440 Hz tone as .mp3 in each quality, and what a crash after 25 s leaves of it.
+static void testSound() {
+    wchar_t temp[MAX_PATH]; GetTempPathW(MAX_PATH, temp); const std::wstring stem = std::wstring(temp) + L"LunaSound" + std::to_wstring(GetCurrentProcessId()), path = stem + L".mp3", cut = stem + L".cut.mp3";
+    for (const Quality q : {Quality::Extreme, Quality::Compact, Quality::Clear}) {
+        const uint32_t rate = profileFor(q).soundBitrate; int bad = 0; uint64_t size = 0;
+        {
+            AudioEncoder audio; RecordingWriter w; EXPECT(SUCCEEDED(audio.open(rate, AudioEncoder::Format::Mp3))); EXPECT(SUCCEEDED(w.openMp3(path.c_str())));
+            const auto put = [&] { for (ComPtr<IMFSample> p; audio.next(&p) == S_OK; p.Reset()) bad += FAILED(w.writeAudio(p.Get())); };
+            for (int i = 0; i < 400; ++i) {
+                ComPtr<IMFMediaBuffer> b; MFCreateMemoryBuffer(8820, &b); BYTE* p; b->Lock(&p, nullptr, nullptr); for (int k = 0; k < 4410; ++k) ((int16_t*)p)[k] = int16_t(8000 * sin(2 * 3.14159265 * 440 * (i * 4410 + k) / 44100)); b->Unlock(); b->SetCurrentLength(8820);
+                ComPtr<IMFSample> s; MFCreateSample(&s); s->AddBuffer(b.Get()); s->SetSampleTime(i * kTicksPerSecond / 10); s->SetSampleDuration(kTicksPerSecond / 10); bad += FAILED(audio.submit(s.Get())); put();
+                if (i == 249) {
+                    HANDLE in = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr), out = CreateFileW(cut.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+                    char c[4096]; DWORD n, m; while (ReadFile(in, c, sizeof c, &n, nullptr) && n) WriteFile(out, c, n, &m, nullptr); CloseHandle(in); CloseHandle(out);
+                }
+            }
+            EXPECT(SUCCEEDED(audio.drain())); put(); EXPECT(!bad); EXPECT(SUCCEEDED(w.finalize())); size = w.bytesWritten();
+        }
+        const Track all = decode(path.c_str()), part = decode(cut.c_str()); const auto seconds = [](const Track& t) { return t.rate ? double(t.pcm.size()) / t.ch / t.rate : 0; };
+        const double level = all.pcm.size() > 132300 ? tone(&all.pcm[88200], 44100, 440, 44100) : 0;
+        printf("  mp3 %u kbps: %.2f s, %llu bytes, tone %.3f; after 25 s a crash keeps %.2f s\n", rate / 1000, seconds(all), size, level, seconds(part));
+        EXPECT(all.ok && fabs(seconds(all) - 40) < 0.15 && fabs(all.duration - 40) < 0.15); EXPECT(fabs(level - 8000 / 32768.0) < 0.02); EXPECT(fabs(size * 8.0 / 40 / rate - 1) < 0.02); EXPECT(part.ok && seconds(part) > 24);
+        DeleteFileW(path.c_str()); DeleteFileW(cut.c_str());
+    }
+}
+
 int wmain(int argc, wchar_t** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); CoInitializeEx(nullptr, COINIT_MULTITHREADED); MFStartup(MF_VERSION); timeBeginPeriod(1);
     const std::wstring mode = argc > 1 ? argv[1] : L""; char text[512] = ""; if (argc > 2) WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, text, 512, nullptr, nullptr);
-    if (mode == L"unit") { testLayout(); testKeyFrames(); testGovernor(); testDetail(); testTimeline(); testFingerprint(); testRename(); for (int lag : {0, 8, -8}) testWriter(lag); }
+    if (argc > 3) { const std::wstring exe = argv[2]; soundOnly = GetPrivateProfileIntW(L"Luna", L"SoundOnly", 0, (exe.substr(0, exe.find_last_of(L'\\') + 1) + L"Luna.ini").c_str()) != 0; }
+    if (mode == L"unit") { testLayout(); testKeyFrames(); testGovernor(); testDetail(); testTimeline(); testFingerprint(); testRename(); testSound(); for (int lag : {0, 8, -8}) testWriter(lag); }
     else if (mode == L"verify" && argc > 2) { char dump[512] = ""; if (argc > 4) WideCharToMultiByte(CP_UTF8, 0, argv[3], -1, dump, 512, nullptr, nullptr); verify(argv[2], 0, *dump ? dump : nullptr, argc > 4 ? _wtof(argv[4]) : 0); }
     else if (mode == L"audio") audio();
     else if (mode == L"sync" && argc > 2) sync(argv[2]);

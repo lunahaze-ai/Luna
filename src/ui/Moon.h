@@ -12,7 +12,8 @@ gp::Color lightColor(Light light);
 // that they differ by more than colour.
 void drawMoon(gp::Graphics& g, gp::RectF box, Light light);
 
-enum class Mark { None, Dot, Stop, Pause, Tick, Alert };
+// Sound, a small wave, takes the place of the dot when only sound is recorded.
+enum class Mark { None, Dot, Sound, Stop, Pause, Tick, Alert };
 
 // The moon seen in an eclipse: a dark disc with one bright rim. It is the record
 // button in the bar and the light of the floating status.

@@ -19,6 +19,9 @@ namespace luna {
 class RecordingWriter {
 public:
     HRESULT open(const wchar_t* path, IMFMediaType* video, IMFMediaType* audio);
+    // Sound alone goes into a plain .mp3 file: a row of frames that can each be
+    // played by themselves, without a header or an index.
+    HRESULT openMp3(const wchar_t* path) { return createFile(path); }
     HRESULT writeVideo(IMFSample* packet) { return write(kVideoStream, packet); }
     HRESULT writeAudio(IMFSample* packet) { return write(kAudioStream, packet); }
     // Adds the seek index and the duration, then closes the file.
@@ -37,6 +40,7 @@ private:
         Ticks newest = 0;
     };
 
+    HRESULT createFile(const wchar_t* path);
     HRESULT write(WORD stream, IMFSample* packet);
     HRESULT multiplex(bool all);  // hands over what need not wait, in order of time
     HRESULT writePackets();       // everything the multiplexer has ready

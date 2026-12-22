@@ -9,7 +9,7 @@ i5-12400 (12 threads), Intel UHD 730, 16 GB, Windows 11 build 26300, two
 
 | | Target (stretch) | Measured | |
 |---|---|---|---|
-| `Luna.exe` | 2 MB (1 MB) | 358,912 bytes (0.34 MB) | met |
+| `Luna.exe` | 2 MB (1 MB) | 362,496 bytes (0.35 MB) | met |
 | Startup until the tray icon exists | 200 ms (100) | 37-116 ms | met |
 | Idle, before the first recording | 5 MB (2) | 1.4-1.9 MB; 2.1 MB after using the menu | met |
 | Idle, **after** a recording | 5 MB (2) | 8-13 MB; up to about 18 MB after 100 or more | **missed** |
@@ -39,6 +39,20 @@ below the limit.
 Continuous scrolling on Clear: 18 frames in 40 s before, 17 per second now. Clear
 exceeds the 3 % CPU target while large parts of the screen move without pause. Sound
 and picture are 14 ms apart on average (-9 to 38 ms, 6 pairs, one pause).
+
+## Sound only, version 1.6 (Compact)
+
+| | Measured |
+|---|---|
+| Recording memory | 4.1 MB peak private WS |
+| Recording CPU | 0.04 % of the machine on average, 0.26 % peak |
+| Idle after a recording | 2.6 MB; 3.3 MB after 60 recordings |
+| Size | 27.5 MB per hour, whatever the content |
+| First sound in the file | 3.0 s in the file for 3 s between the commands, 6 of 6, also right after launch |
+| Process killed after 25 s | 24.5 s playable, right duration, seeking works |
+| Start/stop cycles | 60 of 60 files, no handle growth |
+| Unicode folder, shutdown, sleep, second instance, key mashing | passed, all files readable |
+| Stopped before the sound began | no file, and a message that nothing was recorded |
 
 ## Live recordings, version 1.0 (20 s each, synthetic content on a 1080p monitor)
 

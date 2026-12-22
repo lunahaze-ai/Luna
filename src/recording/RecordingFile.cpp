@@ -37,7 +37,8 @@ std::wstring cleanFileName(const std::wstring& typed) {
         name.erase(name.find_last_not_of(L" .") + 1);
     };
     trim();
-    if (name.size() >= 4 && !_wcsicmp(name.c_str() + name.size() - 4, L".wmv")) name.resize(name.size() - 4);
+    for (const wchar_t* extension : {L".wmv", L".mp3"})
+        if (name.size() >= 4 && !_wcsicmp(name.c_str() + name.size() - 4, extension)) name.resize(name.size() - 4);
     if (name.size() > kMaxLength) name.resize(kMaxLength);
     if (!name.empty() && IS_HIGH_SURROGATE(name.back())) name.pop_back();
     trim();
@@ -47,7 +48,7 @@ std::wstring cleanFileName(const std::wstring& typed) {
 HRESULT renameRecording(std::wstring& path, const std::wstring& typed) {
     const std::wstring name = cleanFileName(typed);
     if (name.empty()) return HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
-    const std::wstring target = path.substr(0, path.find_last_of(L'\\') + 1) + name + L".wmv";
+    const std::wstring target = path.substr(0, path.find_last_of(L'\\') + 1) + name + path.substr(path.find_last_of(L'.'));
     if (!exists(path)) return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
     if (target == path) return S_FALSE;
     if (!MoveFileExW(path.c_str(), target.c_str(), 0)) return HRESULT_FROM_WIN32(GetLastError());
@@ -79,9 +80,10 @@ uint64_t freeSpace(const std::wstring& folder) {
     return GetDiskFreeSpaceExW(folder.c_str(), &available, nullptr, nullptr) ? available.QuadPart : UINT64_MAX;
 }
 
-HRESULT RecordingFile::create(const std::wstring& folder) {
+HRESULT RecordingFile::create(const std::wstring& folder, const wchar_t* extension) {
     LUNA_CHECK(createFolders(folder));
     folder_ = folder;
+    extension_ = extension;
     if (folder_.back() != L'\\') folder_ += L'\\';
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -89,8 +91,8 @@ HRESULT RecordingFile::create(const std::wstring& folder) {
     swprintf_s(stem, L"Luna_%04u-%02u-%02u_%02u-%02u-%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     for (int i = 0; i < kMaxAttempts; ++i) {
         stem_ = withSuffix(stem, i);
-        temporary_ = folder_ + stem_ + L".recording.wmv";
-        final_ = folder_ + stem_ + L".wmv";
+        temporary_ = folder_ + stem_ + L".recording" + extension_;
+        final_ = folder_ + stem_ + extension_;
         if (!exists(temporary_) && !exists(final_)) return S_OK;
     }
     return HRESULT_FROM_WIN32(ERROR_FILE_EXISTS);
@@ -99,7 +101,7 @@ HRESULT RecordingFile::create(const std::wstring& folder) {
 HRESULT RecordingFile::commit() {
     DWORD error = ERROR_SUCCESS;
     for (int i = 0; i < kMaxAttempts; ++i) {
-        final_ = folder_ + withSuffix(stem_, i) + L".wmv";
+        final_ = folder_ + withSuffix(stem_, i) + extension_;
         if (MoveFileExW(temporary_.c_str(), final_.c_str(), 0)) return S_OK;
         error = GetLastError();
         if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS) break;

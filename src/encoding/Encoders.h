@@ -52,8 +52,9 @@ private:
 
 class AudioEncoder : public MftEncoder {
 public:
+    enum class Format { Wma, Mp3 };
     static constexpr UINT32 kSampleRate = 44100;
-    HRESULT open(UINT32 bitrate);  // mono, 16-bit PCM input
+    HRESULT open(UINT32 bitrate, Format format = Format::Wma);  // mono, 16-bit PCM input
 };
 
 }  // namespace luna

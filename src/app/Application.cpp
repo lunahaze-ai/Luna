@@ -173,7 +173,7 @@ void Application::toggleRecording() {
         failed_ = false;
         pausedBySleep_ = false;
         audio_ = kAllAudio;
-        const HRESULT hr = session_->start({settings_.folder, resolveDisplay(), settings_.quality});
+        const HRESULT hr = session_->start({settings_.folder, resolveDisplay(), settings_.quality, settings_.soundOnly});
         if (FAILED(hr)) {
             failed_ = true;
             notify(ui::Light::Problem, L"Recording could not start", describe(hr));
@@ -201,7 +201,7 @@ std::wstring Application::resolveDisplay() {
         }
     }
     // With a single monitor there was nothing to choose, so nothing is missing.
-    if (settings_.screen != Settings::kPrimaryScreen && displays.size() > 1)
+    if (!settings_.soundOnly && settings_.screen != Settings::kPrimaryScreen && displays.size() > 1)
         notify(ui::Light::Problem, L"Your chosen screen is not connected", L"Recording the main screen instead.");
     return primary ? primary->deviceName : std::wstring();
 }
@@ -217,7 +217,7 @@ void Application::onRecordingState(State reported) {
 void Application::onRecordingFinished() {
     session_->waitUntilFinished(INFINITE);  // the thread is past its last message
     const RecordingResult& result = session_->result();
-    failed_ = result.outcome != Outcome::Saved;
+    failed_ = result.outcome != Outcome::Saved && result.outcome != Outcome::Empty;
     if (result.outcome == Outcome::Saved || result.outcome == Outcome::DiskFull) lastRecording_ = result.path;
     switch (result.outcome) {
         case Outcome::Saved:
@@ -225,6 +225,9 @@ void Application::onRecordingFinished() {
                 notify(ui::Light::Saved, L"Recording saved",
                        ui::formatClock(session_->duration()) + L"  \u2022  " + ui::formatSize(session_->bytes()),
                        ui::StatusOverlay::Offer::RenameOrShow);
+            break;
+        case Outcome::Empty:
+            notify(ui::Light::Ready, L"Nothing was recorded", L"It was stopped before the sound began.");
             break;
         case Outcome::StartFailed:
             notify(ui::Light::Problem, L"Recording could not start", describe(result.error));
@@ -312,12 +315,12 @@ void Application::updateStatus() {
     std::wstring text = L"Luna \u2014 ";
     switch (session_->state()) {
         case State::Idle:
-            text += failed_ ? L"Last recording had an error" : L"Ready";
+            text += failed_ ? L"Last recording had an error" : settings_.soundOnly ? L"Ready to record sound only" : L"Ready";
             break;
         case State::Starting:
         case State::Recording:
         case State::Resuming:
-            text += L"Recording\n" + ui::formatClock(session_->duration()) + L" \u2022 " + ui::formatSize(session_->bytes());
+            text += (session_->soundOnly() ? L"Recording sound only\n" : L"Recording\n") + ui::formatClock(session_->duration()) + L" \u2022 " + ui::formatSize(session_->bytes());
             if (audio_ != kAllAudio)
                 text += audio_ == kNoAudio ? L"\nNo audio" : audio_ == kMicrophone ? L"\nNo system audio" : L"\nNo microphone";
             break;
@@ -391,6 +394,7 @@ void Application::finishDiscard() {
 void Application::changeSettings(const Settings& settings) {
     settings_ = settings;
     if (!saveSettings(settings_)) notify(ui::Light::Problem, L"Settings were not saved", L"Luna.ini could not be written.");
+    updateStatus();
     overlay_.refresh();
 }
 

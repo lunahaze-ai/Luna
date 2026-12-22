@@ -10,7 +10,7 @@ namespace luna {
 class RecordingFile {
 public:
     // Creates the folder and reserves unused names based on the current time.
-    HRESULT create(const std::wstring& folder);
+    HRESULT create(const std::wstring& folder, const wchar_t* extension);
     // Renames the finished file; never replaces an existing one.
     HRESULT commit();
     // Removes the temporary file of a recording that never started.
@@ -21,6 +21,7 @@ public:
 
 private:
     std::wstring folder_;
+    std::wstring extension_;
     std::wstring stem_;
     std::wstring temporary_;
     std::wstring final_;
@@ -29,7 +30,8 @@ private:
 // Turns what a person typed into a valid file name without extension; empty if
 // nothing usable is left. "Call 10:30?" becomes "Call 10-30".
 std::wstring cleanFileName(const std::wstring& typed);
-// Gives a finished recording a new name in the same folder and updates `path`.
+// Gives a finished recording a new name with the same folder and extension and
+// updates `path`.
 // Never replaces another file. S_FALSE if the name stays the same.
 HRESULT renameRecording(std::wstring& path, const std::wstring& typed);
 

@@ -45,6 +45,7 @@ public:
     explicit Worker(RecordingSession& session)
         : s_(session),
           profile_(profileFor(session.request_.quality)),
+          soundOnly_(session.request_.soundOnly),
           governor_(profile_.videoBitrate, profile_.fps),
           detail_(profile_.videoBitrate, profile_.fps),
           audio_(session.notify_, session.audioMessage_, session.levels_) {}
@@ -74,8 +75,22 @@ private:
         if (!timer_) timer_.reset(CreateWaitableTimerW(nullptr, FALSE, nullptr));
         if (!timer_) return HRESULT_FROM_WIN32(GetLastError());
         diagnostics::memory(L"mf");
-        LUNA_CHECK(file_.create(s_.request_.folder));
+        LUNA_CHECK(file_.create(s_.request_.folder, soundOnly_ ? L".mp3" : L".wmv"));
         if (freeSpace(s_.request_.folder) < kMinimumFreeToStart) return HRESULT_FROM_WIN32(ERROR_DISK_FULL);
+        if (soundOnly_) {
+            LUNA_CHECK(audioEncoder_.open(profile_.soundBitrate, AudioEncoder::Format::Mp3));
+            LUNA_CHECK(writer_.openMp3(file_.temporaryPath().c_str()));
+        } else {
+            LUNA_CHECK(openPicture());
+        }
+        writerOpened_ = true;
+        LUNA_CHECK(audio_.open(&writer_, &audioEncoder_));
+        diagnostics::memory(L"audio devices");
+        beginSegment(nowTicks());
+        return S_OK;
+    }
+
+    HRESULT openPicture() {
         LUNA_CHECK(screen_.open(s_.request_.display, profile_.maxSize));
         diagnostics::memory(L"screen");
         const SIZE size = screen_.outputSize();
@@ -96,10 +111,6 @@ private:
         diagnostics::memory(L"frame");
         LUNA_CHECK(writer_.open(file_.temporaryPath().c_str(), video_.outputType(), audioEncoder_.outputType()));
         diagnostics::memory(L"writer");
-        writerOpened_ = true;
-        LUNA_CHECK(audio_.open(&writer_, &audioEncoder_));
-        diagnostics::memory(L"audio devices");
-        beginSegment(nowTicks());
         return S_OK;
     }
 
@@ -120,7 +131,7 @@ private:
         s_.segmentMedia_ = media;
         s_.segmentStart_ = 0;
         // Show the last picture right up to the cut.
-        if (media - lastFrame_ >= kMinFrameSpacing) LUNA_CHECK(encodeFrame(media));
+        if (!soundOnly_ && media - lastFrame_ >= kMinFrameSpacing) LUNA_CHECK(encodeFrame(media));
         segmentMedia_ = media;
         return audio_.end(when);
     }
@@ -165,6 +176,11 @@ private:
     }
 
     HRESULT captureFrame(Ticks now) {
+        if (soundOnly_) {  // the audio thread does the work; only report the size
+            s_.bytes_ = writer_.bytesWritten();
+            nextFrame_ = now + kTicksPerSecond;
+            return S_OK;
+        }
         bool changed = screen_.poll();
         reportDisplay(now);
         if (changed) {
@@ -234,10 +250,16 @@ private:
         const bool diskFull = ended == HRESULT_FROM_WIN32(ERROR_DISK_FULL);
         HRESULT hr = diskFull ? S_OK : ended;
         audio_.end(nowTicks());  // no effect if the segment already ended
-        if (SUCCEEDED(video_.drain())) writeVideoPackets();
+        if (!soundOnly_ && SUCCEEDED(video_.drain())) writeVideoPackets();
         audio_.finish();
+        s_.bytes_ = writer_.bytesWritten();
         const HRESULT finalized = writer_.finalize();
         if (SUCCEEDED(hr)) hr = finalized;
+        if (SUCCEEDED(hr) && !s_.bytes_) {
+            file_.discard();
+            s_.result_ = {Outcome::Empty, S_OK, {}};
+            return;
+        }
         if (SUCCEEDED(finalized)) {
             const HRESULT committed = file_.commit();
             if (SUCCEEDED(hr)) hr = committed;
@@ -250,6 +272,7 @@ private:
 
     RecordingSession& s_;
     const Profile& profile_;
+    const bool soundOnly_;
     MediaFoundation mf_;
     RecordingFile file_;
     BitrateGovernor governor_;

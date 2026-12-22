@@ -10,6 +10,7 @@ namespace {
 constexpr wchar_t kSection[] = L"Luna";
 constexpr wchar_t kFolderKey[] = L"OutputDirectory";
 constexpr wchar_t kScreenKey[] = L"Screen";
+constexpr wchar_t kSoundKey[] = L"SoundOnly";
 constexpr wchar_t kQualityKey[] = L"Quality";
 constexpr wchar_t kNotifyKey[] = L"NotifyAfterSaving";
 constexpr wchar_t kFloatingKey[] = L"FloatingStatus";
@@ -72,6 +73,7 @@ Settings loadSettings() {
     s.folder = read(ini, kFolderKey, L"");
     if (s.folder.empty()) s.folder = defaultFolder();
     s.screen = read(ini, kScreenKey, Settings::kPrimaryScreen);
+    s.soundOnly = GetPrivateProfileIntW(kSection, kSoundKey, 0, ini.c_str()) != 0;
     s.notifyOnSave = GetPrivateProfileIntW(kSection, kNotifyKey, 1, ini.c_str()) != 0;
     s.floatingStatus = GetPrivateProfileIntW(kSection, kFloatingKey, 1, ini.c_str()) != 0;
     const UINT place = GetPrivateProfileIntW(kSection, kPlaceKey, s.statusPlace, ini.c_str());
@@ -93,6 +95,7 @@ bool saveSettings(const Settings& s) {
     const wchar_t* folder = s.folder == defaultFolder() ? L"" : s.folder.c_str();
     return WritePrivateProfileStringW(kSection, kFolderKey, folder, ini.c_str()) &&
            WritePrivateProfileStringW(kSection, kScreenKey, s.screen.c_str(), ini.c_str()) &&
+           WritePrivateProfileStringW(kSection, kSoundKey, s.soundOnly ? L"1" : L"0", ini.c_str()) &&
            WritePrivateProfileStringW(kSection, kQualityKey, profileFor(s.quality).name, ini.c_str()) &&
            WritePrivateProfileStringW(kSection, kNotifyKey, s.notifyOnSave ? L"1" : L"0", ini.c_str()) &&
            WritePrivateProfileStringW(kSection, kFloatingKey, s.floatingStatus ? L"1" : L"0", ini.c_str()) &&

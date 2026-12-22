@@ -10,6 +10,7 @@ struct Settings {
     std::wstring folder;  // recording output directory
     // Monitor::stableId, kPrimaryScreen or kEntireDesktop.
     std::wstring screen;
+    bool soundOnly = false;  // the screen choice is kept for later
     Quality quality = Quality::Compact;
     bool notifyOnSave = true;
     bool floatingStatus = true;

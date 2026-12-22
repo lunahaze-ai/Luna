@@ -14,10 +14,12 @@ struct RecordingRequest {
     std::wstring folder;
     std::wstring display;  // device name; empty records the entire desktop
     Quality quality = Quality::Compact;
+    bool soundOnly = false;  // no picture; the result is an .mp3 file
 };
 
 // Why a recording ended without the user asking for it, or failed to save.
-enum class Outcome { Saved, StartFailed, WriteFailed, DiskFull };
+// Empty: sound only, stopped before there was any; no file is left.
+enum class Outcome { Saved, Empty, StartFailed, WriteFailed, DiskFull };
 
 struct RecordingResult {
     Outcome outcome = Outcome::Saved;
@@ -47,6 +49,7 @@ public:
     State state() const { return state_; }
     bool active() const { return state_ != State::Idle; }
     const RecordingResult& result() const { return result_; }
+    bool soundOnly() const { return request_.soundOnly; }  // the current or last recording
     Ticks duration() const;
     const AudioLevels& levels() const { return levels_; }
     uint64_t bytes() const { return bytes_.load(std::memory_order_relaxed); }

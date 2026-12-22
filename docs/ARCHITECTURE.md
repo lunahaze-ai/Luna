@@ -9,7 +9,7 @@ UI thread            video thread (worker)               audio thread
 tray, hotkeys  --->  ScreenCapture  (DXGI duplication)   AudioSource x 2 (WASAPI)
 settings             GPU: scale + RGB->YUV               AudioTimeline  x 2
 state shown          VideoEncoder (WMV)                  AutoGain, mix, limiter
-     ^               BitrateGovernor                     AudioEncoder (WMA)
+     ^               BitrateGovernor                     AudioEncoder (WMA, MP3)
      |                        \                             /
      +---- posted messages     +----> RecordingWriter <----+
                                       (ASF, incremental)

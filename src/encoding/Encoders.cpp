@@ -19,6 +19,11 @@ constexpr LONG kComplexity = 0;
 // FORMAT_VideoInfo from uuids.h, repeated to avoid pulling in DirectShow.
 constexpr GUID kFormatVideoInfo = {0x05589f80, 0xc356, 0x11ce, {0xbf, 0x01, 0x00, 0xaa, 0x00, 0x55, 0x59, 0x5a}};
 
+// "MP3 Encoder ACM Wrapper MFT", part of Windows 10 and 11.
+constexpr GUID kMp3Encoder = {0x11103421, 0x354c, 0x4cca, {0xa7, 0xa3, 0x1a, 0xff, 0x9a, 0x5b, 0x67, 0x01}};
+
+constexpr DWORD kUnknownOutputSize = 32 * 1024;  // 100 ms of MP3 is at most about 2 KB
+
 HRESULT setProperty(IPropertyStore* store, const PROPERTYKEY& key, LONG value) {
     PROPVARIANT v;
     PropVariantInit(&v);
@@ -41,7 +46,8 @@ HRESULT MftEncoder::begin() {
     MFT_OUTPUT_STREAM_INFO info{};
     LUNA_CHECK(mft_->GetOutputStreamInfo(0, &info));
     if (!(info.dwFlags & MFT_OUTPUT_STREAM_PROVIDES_SAMPLES)) {
-        LUNA_CHECK(MFCreateMemoryBuffer(info.cbSize, &scratchBuffer_));
+        // The MP3 encoder reports no size, and says nothing when a buffer is too small.
+        LUNA_CHECK(MFCreateMemoryBuffer(info.cbSize ? info.cbSize : kUnknownOutputSize, &scratchBuffer_));
         LUNA_CHECK(MFCreateSample(&scratch_));
         LUNA_CHECK(scratch_->AddBuffer(scratchBuffer_.Get()));
     }
@@ -160,8 +166,9 @@ HRESULT VideoEncoder::requestKeyFrame() {
     return force->SetKeyFrame();
 }
 
-HRESULT AudioEncoder::open(UINT32 bitrate) {
-    LUNA_CHECK(CoCreateInstance(__uuidof(CWMAEncMediaObject), nullptr, CLSCTX_INPROC_SERVER,
+HRESULT AudioEncoder::open(UINT32 bitrate, Format format) {
+    const bool mp3 = format == Format::Mp3;
+    LUNA_CHECK(CoCreateInstance(mp3 ? kMp3Encoder : __uuidof(CWMAEncMediaObject), nullptr, CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(&mft_)));
 
     ComPtr<IMFMediaType> input;
@@ -174,9 +181,10 @@ HRESULT AudioEncoder::open(UINT32 bitrate) {
     LUNA_CHECK(input->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 2));
     LUNA_CHECK(input->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, kSampleRate * 2));
     LUNA_CHECK(input->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE));
-    LUNA_CHECK(mft_->SetInputType(0, input.Get(), 0));
+    // The MP3 encoder wants its output type first, the WMA encoder its input type.
+    if (!mp3) LUNA_CHECK(mft_->SetInputType(0, input.Get(), 0));
 
-    // Pick the WMA mode closest to the request among those this codec offers.
+    // Pick the mode closest to the request among those this codec offers.
     UINT32 best = UINT32_MAX;
     for (DWORD i = 0;; ++i) {
         ComPtr<IMFMediaType> type;
@@ -189,7 +197,7 @@ HRESULT AudioEncoder::open(UINT32 bitrate) {
         type->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &channels);
         type->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &rate);
         type->GetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, &bytes);
-        if (subtype != MFAudioFormat_WMAudioV8 || channels != 1 || rate != kSampleRate) continue;
+        if (subtype != (mp3 ? MFAudioFormat_MP3 : MFAudioFormat_WMAudioV8) || channels != 1 || rate != kSampleRate) continue;
         const UINT32 bits = bytes * 8;
         const UINT32 distance = bits > bitrate ? bits - bitrate : bitrate - bits;
         if (distance < best) {
@@ -199,6 +207,7 @@ HRESULT AudioEncoder::open(UINT32 bitrate) {
     }
     if (!outputType_) return MF_E_INVALIDMEDIATYPE;
     LUNA_CHECK(mft_->SetOutputType(0, outputType_.Get(), 0));
+    if (mp3) LUNA_CHECK(mft_->SetInputType(0, input.Get(), 0));
     return begin();
 }
 

@@ -50,6 +50,7 @@ enum Id : int {
     kName,
     kDiscard,
     kQualityFirst = 120,
+    kSound = 129,
     kDesktop = 130,
     kDisplayFirst = 131,
 };
@@ -66,6 +67,14 @@ constexpr QualityText kQualityText[] = {
     {L"for meetings and tutorials", L"720p \u00B7 20 fps", L"Balanced \u00B7 15\u2013135 MB per hour"},
     {L"for smooth motion and small text", L"1080p \u00B7 30 fps", L"Smoothest \u00B7 25\u2013400 MB per hour"},
 };
+
+// The .mp3 files of a sound-only recording have a constant size.
+constexpr QualityText kSoundText[] = {
+    {L"for speech", L"48 kbps", L"Smallest \u00B7 21 MB per hour"},
+    {L"for calls and interviews", L"64 kbps", L"Balanced \u00B7 28 MB per hour"},
+    {L"for music as well", L"96 kbps", L"Fullest \u00B7 41 MB per hour"},
+};
+const QualityText& qualityText(bool soundOnly, int quality) { return (soundOnly ? kSoundText : kQualityText)[quality]; }
 
 bool isActive(State s) { return s != State::Idle; }
 bool isQuality(int id) { return id >= kQualityFirst && id < kQualityFirst + 3; }
@@ -248,11 +257,11 @@ float ControlPanel::measure() {
             return 0;
         case Page::Menu:
             // Choices or sound meters, then the folder, the settings and the way out.
-            height += active ? 2 * 28 : displays_.size() > 1 ? 2 * kRow : kRow;
+            height += active ? 2 * 28 : 2 * kRow;
             if (!active && !host_.lastRecording().empty()) height += kRow;
             return height + 3 * kRow + 2 * kDivider;
         case Page::Screen:
-            return height + kRow * (2 + displays_.size());
+            return height + kRow * (2 + displays_.size() + (displays_.size() > 1));
         case Page::Quality:
             return height + 4 * kRow + kNote;
         case Page::Settings:
@@ -333,7 +342,7 @@ void ControlPanel::buildBar() {
         EnableWindow(controls_.back()->window, state == State::Recording || state == State::Paused);
     } else {
         // Everything left of the menu button starts a recording: a large target.
-        add(kStart, Style::Orb, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {bar_.X + 5, bar_.Y + 5, more.X - bar_.X - 11, 38}, L"Start recording");
+        add(kStart, Style::Orb, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {bar_.X + 5, bar_.Y + 5, more.X - bar_.X - 11, 38}, host_.settings().soundOnly ? L"Record sound only" : L"Start recording");
     }
     add(kMore, Style::Circle, BS_PUSHBUTTON | WS_TABSTOP, more, page_ == Page::Bar ? L"Menu" : L"Close menu", L'\uE712');
 }
@@ -347,13 +356,11 @@ void ControlPanel::buildMenu(float y) {
         bodyY_ = y;
         y += 2 * 28;
     } else {
-        if (displays_.size() > 1) {
-            Control& screen = row(kScreen, y, L"Screen", L'\uE7F4');
-            screen.detail = screenName();
-            screen.opensPage = true;
-            SetWindowTextW(screen.window, (L"Screen, " + screen.detail).c_str());
-            y += kRow;
-        }
+        Control& source = row(kScreen, y, L"Record", host_.settings().soundOnly ? L'\uE720' : L'\uE7F4');
+        source.detail = screenName();
+        source.opensPage = true;
+        SetWindowTextW(source.window, (L"Record, " + source.detail).c_str());
+        y += kRow;
         Control& quality = row(kQuality, y, L"Quality", L'\uE9E9');
         quality.detail = profileFor(host_.settings().quality).name;
         quality.opensPage = true;
@@ -383,7 +390,7 @@ float ControlPanel::header(float y, const wchar_t* title, bool back) {
 }
 
 void ControlPanel::buildScreens(float y) {
-    y = header(y, L"Screen");
+    y = header(y, L"Record");
     const auto choice = [&](int id, const std::wstring& label, const std::wstring& detail) {
         Control& c = add(id, Style::Choice, BS_AUTORADIOBUTTON | (id == kDisplayFirst ? WS_GROUP : 0),
                          {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, label);
@@ -397,7 +404,8 @@ void ControlPanel::buildScreens(float y) {
         choice(kDisplayFirst + static_cast<int>(i), L"Display " + std::to_wstring(i + 1),
                displays_[i].primary ? L"Main" : std::to_wstring(r.right - r.left) + L" \u00D7 " + std::to_wstring(r.bottom - r.top));
     }
-    choice(kDesktop, L"Entire desktop", L"All screens");
+    if (displays_.size() > 1) choice(kDesktop, L"Entire desktop", L"All screens");
+    choice(kSound, L"Sound only", L"MP3");
 }
 
 void ControlPanel::buildQualities(float y) {
@@ -406,8 +414,9 @@ void ControlPanel::buildQualities(float y) {
         const int i = static_cast<int>(q);
         Control& c = add(kQualityFirst + i, Style::Choice, BS_AUTORADIOBUTTON | (i ? 0 : WS_GROUP),
                          {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, profileFor(q).name);
-        c.detail = kQualityText[i].format;
-        SetWindowTextW(c.window, (c.label + L", " + kQualityText[i].purpose + L". " + c.detail + L". " + kQualityText[i].size).c_str());
+        const QualityText& text = qualityText(host_.settings().soundOnly, i);
+        c.detail = text.format;
+        SetWindowTextW(c.window, (c.label + L", " + text.purpose + L". " + c.detail + L". " + text.size).c_str());
         if (host_.settings().quality == q) check(c);
         y += kRow;
     }
@@ -544,8 +553,13 @@ void ControlPanel::onCommand(int id) {
             host_.changeSettings(settings);
             tick();
             return;
+        case kSound:
+            settings.soundOnly = true;
+            choose(settings);
+            return;
         case kDesktop:
             settings.screen = Settings::kEntireDesktop;
+            settings.soundOnly = false;
             choose(settings);
             return;
     }
@@ -554,6 +568,7 @@ void ControlPanel::onCommand(int id) {
         choose(settings);
     } else if (id >= kDisplayFirst && static_cast<size_t>(id - kDisplayFirst) < displays_.size()) {
         settings.screen = displays_[id - kDisplayFirst].stableId;
+        settings.soundOnly = false;
         choose(settings);
     }
 }
@@ -639,7 +654,8 @@ void ControlPanel::tick() {
 
 int ControlPanel::chosenScreen() const {
     const std::wstring& screen = host_.settings().screen;
-    if (screen == Settings::kEntireDesktop) return kDesktop;
+    if (host_.settings().soundOnly) return kSound;
+    if (screen == Settings::kEntireDesktop && displays_.size() > 1) return kDesktop;
     int primary = kDisplayFirst;
     for (size_t i = 0; i < displays_.size(); ++i) {
         if (!displays_[i].stableId.empty() && displays_[i].stableId == screen) return kDisplayFirst + static_cast<int>(i);
@@ -650,6 +666,7 @@ int ControlPanel::chosenScreen() const {
 
 std::wstring ControlPanel::screenName() const {
     const int id = chosenScreen();
+    if (id == kSound) return L"Sound only";
     return id == kDesktop ? L"Entire desktop" : L"Display " + std::to_wstring(id - kDisplayFirst + 1);
 }
 
@@ -748,6 +765,8 @@ void ControlPanel::drawControl(gp::Graphics& g, Control& c) {
                     const float h = 5.f + 3.5f * i;
                     fillRound(g, {symbol.X + 2 + 5.5f * i, r.Y + r.Height / 2 + 6 - h, 3.5f, h}, 1, fade(mark, i <= c.id - kQualityFirst ? 1 : 0.3f));
                 }
+            } else if (c.id == kSound) {
+                drawText(g, L"\uE720", symbol, 15, Weight::Symbol, mark, Align::Center);
             } else {
                 drawScreens(g, {symbol.X - 3, r.Y + 8, 24, r.Height - 16}, c.id, mark);
             }
@@ -816,7 +835,7 @@ void ControlPanel::drawMenu(gp::Graphics& g) {
     if (page_ == Page::Quality) {
         const Control* c = pointedAt();
         const int i = c && isQuality(c->id) ? c->id - kQualityFirst : static_cast<int>(host_.settings().quality);
-        drawText(g, kQualityText[i].size, {x + 10, bodyY_ + 4 * kRow, 210, kNote}, kSmall, Weight::Regular, theme_.textDim);
+        drawText(g, qualityText(host_.settings().soundOnly, i).size, {x + 10, bodyY_ + 4 * kRow, 210, kNote}, kSmall, Weight::Regular, theme_.textDim);
     } else if (page_ == Page::Rename) {
         const bool focused = GetFocus() == edit_;
         fillRound(g, field_, 8, theme_.field);
@@ -832,7 +851,7 @@ void ControlPanel::drawBar(gp::Graphics& g) {
     Orb orb;
     orb.onLight = theme_.window.GetG() > 128;
     std::wstring title = L"Luna";
-    std::wstring line = host_.lastRecordingFailed() ? L"Last recording had a problem" : L"Ready to record";
+    std::wstring line = host_.lastRecordingFailed() ? L"Last recording had a problem" : host_.settings().soundOnly ? L"Sound only" : L"Ready to record";
     const float reach = [&] {
         for (const auto& c : controls_)
             if (c->style == Style::Orb) return IsWindowEnabled(c->window) ? c->hover.value() : 0.f;
@@ -840,6 +859,7 @@ void ControlPanel::drawBar(gp::Graphics& g) {
     }();
     if (state == State::Idle) {
         orb.glow = 0.55f + 0.45f * reach;
+        if (host_.settings().soundOnly) orb.mark = Mark::Sound;
         orb.grow = reach;
         if (host_.lastRecordingFailed()) orb.light = Light::Problem;
     } else if (isEnding(state)) {
@@ -850,7 +870,7 @@ void ControlPanel::drawBar(gp::Graphics& g) {
     } else {
         const bool paused = isPaused(state);
         title = formatClock(host_.session().duration());
-        line = (paused ? L"Paused \u00B7 " : L"Recording \u00B7 ") + formatSize(host_.session().bytes());
+        line = (paused ? L"Paused \u00B7 " : host_.session().soundOnly() ? L"Sound only \u00B7 " : L"Recording \u00B7 ") + formatSize(host_.session().bytes());
         orb.light = paused ? Light::Paused : Light::Recording;
         orb.mark = Mark::Stop;
         orb.grow = reach;

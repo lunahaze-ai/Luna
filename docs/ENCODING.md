@@ -4,6 +4,16 @@ Luna uses only encoders that ship with Windows. The container is ASF (`.wmv`),
 which is written incrementally: a killed recording stays playable without any
 repair step.
 
+Sound-only recordings are plain `.mp3` files from Windows' own MP3 encoder (the "ACM
+Wrapper MFT"). MP3 opens on nearly every device, and a file is just a row of frames
+that can each be played alone: no header to complete and no index to write, so a killed
+recording is already a finished file. The bitrate is constant, which gives players the
+right duration and exact seeking. The encoder does not report how large its output can
+be, and returns nothing, without an error, if the buffer is too small.
+
+AAC in `.m4a` would sound better at the same size, but its index is written at the
+end, so a crash would lose the whole recording.
+
 ## Video codec: Windows Media Video 7 (`WMV1`)
 
 All four Windows Media screen/video encoders were tried at 1280 x 720 with the

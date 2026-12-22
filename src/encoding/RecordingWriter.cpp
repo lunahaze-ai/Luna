@@ -43,9 +43,15 @@ HRESULT RecordingWriter::open(const wchar_t* path, IMFMediaType* video, IMFMedia
     LUNA_CHECK(indexer_->SetFlags(MFASF_INDEXER_WRITE_NEW_INDEX));
     LUNA_CHECK(indexer_->Initialize(content_.Get()));
 
-    file_.reset(CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-    if (file_.get() == INVALID_HANDLE_VALUE) return lastError();
+    LUNA_CHECK(createFile(path));
     return writeHeader();
+}
+
+HRESULT RecordingWriter::createFile(const wchar_t* path) {
+    const HANDLE file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return lastError();
+    file_.reset(file);
+    return S_OK;
 }
 
 HRESULT RecordingWriter::append(IMFMediaBuffer* buffer) {
@@ -79,6 +85,12 @@ HRESULT RecordingWriter::write(WORD stream, IMFSample* packet) {
     LockGuard guard(lock_);
     if (!file_) return E_UNEXPECTED;
     if (FAILED(failed_)) return failed_;
+    if (!multiplexer_) {
+        ComPtr<IMFMediaBuffer> buffer;
+        failed_ = packet->ConvertToContiguousBuffer(&buffer);
+        if (SUCCEEDED(failed_)) failed_ = append(buffer.Get());
+        return failed_;
+    }
     streams_[stream].waiting.emplace_back(packet);
     streams_[stream].newest = timeOf(packet);
     failed_ = multiplex(false);
@@ -127,6 +139,7 @@ HRESULT RecordingWriter::writeIndex() {
 
 HRESULT RecordingWriter::finish() {
     LUNA_CHECK(failed_);
+    if (!multiplexer_) return S_OK;
     LUNA_CHECK(multiplex(true));
     LUNA_CHECK(multiplexer_->Flush());
     LUNA_CHECK(writePackets());

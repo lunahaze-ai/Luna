@@ -222,6 +222,7 @@ void StatusOverlay::drawLight(gp::Graphics& g, const gp::RectF& box, float shown
         orb.light = Light::Recording;
         orb.glow = 0.35f + 0.65f * level_;
         orb.grow = level_;
+        if (host_.session().soundOnly()) orb.mark = Mark::Sound;
     } else {
         orb.light = messageLight_;
         orb.mark = messageLight_ == Light::Saved ? Mark::Tick : messageLight_ == Light::Problem ? Mark::Alert : Mark::Dot;

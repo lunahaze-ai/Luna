@@ -96,6 +96,15 @@ void drawOrb(gp::Graphics& g, gp::RectF box, const Orb& orb) {
             g.FillEllipse(&red, cx - d, cy - d, 2 * d, 2 * d);
             break;
         }
+        case Mark::Sound: {
+            const float w = 0.07f * s;
+            const float heights[] = {0.13f, 0.27f, 0.13f};
+            for (int i = 0; i < 3; ++i) {
+                const float h = (heights[i] + (i == 1 ? 0.07f : 0.13f) * orb.grow) * s;
+                fillRound(g, {cx + (i - 1) * 0.125f * s - w / 2, cy - h / 2, w, h}, w / 2, see(0xF26B6B, 1));
+            }
+            break;
+        }
         case Mark::Stop: {
             const float d = 0.115f * s * grow;
             fillRound(g, {cx - d, cy - d, 2 * d, 2 * d}, 0.045f * s, see(0xF26B6B, 1));
