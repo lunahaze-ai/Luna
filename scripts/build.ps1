@@ -5,7 +5,7 @@
   scripts\build.ps1                    # dist\Luna.exe
   scripts\build.ps1 -Config Dev        # build\Dev\Luna.exe, with a diagnostics log
   scripts\build.ps1 -Tests             # also builds the test and benchmark tools
-  scripts\build.ps1 -Icons             # first redraws resources\icons from src\ui\Moon.cpp
+  scripts\build.ps1 -Icons             # first redraws resources\icons from resources\logo.png
 #>
 param([ValidateSet('Release', 'Dev')][string]$Config = 'Release', [switch]$Tests, [switch]$Icons)
 $ErrorActionPreference = 'Stop'
@@ -50,7 +50,7 @@ try {
         $o = New-Item -ItemType Directory -Force "$out\iconobj"
         Invoke-Tool cl ($common + '/O2' + 'tools\MakeIcons.cpp' + 'src\ui\Graphics.cpp' + 'src\ui\Moon.cpp' + "/Fo$o\" + "/Fd$o\t.pdb" +
             "/Fe$out\MakeIcons.exe" + '/link' + '/INCREMENTAL:NO' + 'gdiplus.lib' + 'gdi32.lib' + 'user32.lib' + 'shlwapi.lib' + 'ole32.lib')
-        Invoke-Tool "$out\MakeIcons.exe" @('resources\icons')
+        Invoke-Tool "$out\MakeIcons.exe" @('resources\icons', 'resources\logo.png')
     }
     Invoke-Tool rc @('/nologo', '/fo', "$obj\Luna.res", 'resources\Luna.rc')
 

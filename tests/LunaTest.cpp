@@ -1,5 +1,5 @@
 // Unit tests, plus a driver that exercises the real Luna.exe and checks its files.
-//   LunaTest unit
+//   LunaTest unit [folder on another drive, ending in \\]
 //   LunaTest verify <file.wmv> [frame.bmp atSeconds]      decode and check a file
 //   LunaTest audio                                        levels of every microphone, nothing is stored
 //   LunaTest sync <file.wmv>                              offsets of flashes against beeps
@@ -129,20 +129,21 @@ static void testFingerprint() {
     printf("  fingerprint of a 1080p picture: %.2f ms (%llx)\n", (nowTicks() - t) / 1e4 / 50, sum);
 }
 
-static void testRename() {
-    const auto is = [](const wchar_t* typed, const wchar_t* expected) { const std::wstring got = cleanFileName(typed); if (got != expected) printf("  '%ls' -> '%ls'\n", typed, got.c_str()); EXPECT(got == expected); };
-    is(L"  Team call 10:30? ", L"Team call 10-30"); is(L"a/b\\c|d", L"a-b-c-d"); is(L"..\\..\\evil", L"..-..-evil"); is(L"Demo.WMV", L"Demo"); is(L"v1.2", L"v1.2"); is(L"end. . .", L"end"); is(L" ?*\"<> ", L""); is(L"Memo.mp3", L"Memo"); is(L".wmv", L""); is(L"", L"");
-    is(L"con", L"_con"); is(L"COM1.x", L"_COM1.x"); is(L"Console", L"Console"); is(L"\u6708 \u00e9", L"\u6708 \u00e9"); EXPECT(cleanFileName(std::wstring(500, L'x')).size() == 120);
-    wchar_t temp[MAX_PATH]; GetTempPathW(MAX_PATH, temp); const std::wstring dir = std::wstring(temp) + L"LunaRename" + std::to_wstring(GetCurrentProcessId()) + L"\\"; CreateDirectoryW(dir.c_str(), nullptr);
-    const auto make = [&](const wchar_t* n) { CloseHandle(CreateFileW((dir + n).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr)); return dir + n; };
-    const auto there = [&](const wchar_t* n) { return GetFileAttributesW((dir + n).c_str()) != INVALID_FILE_ATTRIBUTES; };
-    std::wstring path = make(L"one.wmv"); make(L"two.wmv");
-    EXPECT(renameRecording(path, L"two") == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS) && there(L"one.wmv") && path == dir + L"one.wmv");
-    EXPECT(renameRecording(path, L"one") == S_FALSE); EXPECT(renameRecording(path, L"One") == S_OK && path == dir + L"One.wmv"); EXPECT(renameRecording(path, L" ") == HRESULT_FROM_WIN32(ERROR_INVALID_NAME));
-    HANDLE open = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); EXPECT(renameRecording(path, L"three") == HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION)); CloseHandle(open);
-    EXPECT(renameRecording(path, L"\u6708 call 9:00") == S_OK && there(L"\u6708 call 9-00.wmv") && !there(L"one.wmv")); DeleteFileW(path.c_str()); EXPECT(renameRecording(path, L"x") == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND));
-    path = make(L"sound.mp3"); EXPECT(renameRecording(path, L"Interview") == S_OK && path == dir + L"Interview.mp3"); DeleteFileW(path.c_str());
-    DeleteFileW((dir + L"two.wmv").c_str()); EXPECT(RemoveDirectoryW(dir.c_str()));
+// `other` is a folder on another drive; empty if there is none.
+static void testMove(const std::wstring& other) {
+    wchar_t temp[MAX_PATH]; GetTempPathW(MAX_PATH, temp); const std::wstring dir = std::wstring(temp) + L"LunaMove" + std::to_wstring(GetCurrentProcessId()) + L"\\"; CreateDirectoryW(dir.c_str(), nullptr);
+    const auto make = [&](const std::wstring& p, const char* text) { HANDLE h = CreateFileW(p.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); DWORD n; WriteFile(h, text, DWORD(strlen(text)), &n, nullptr); CloseHandle(h); };
+    const auto text = [&](const std::wstring& p) { HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return std::string("-"); char b[32] = {}; DWORD n = 0; ReadFile(h, b, 31, &n, nullptr); CloseHandle(h); return std::string(b, n); };
+    for (const std::wstring& to : {dir, other}) {
+        if (to.empty()) { printf("  moving to another drive: skipped, give a folder there\n"); continue; }
+        const std::wstring from = dir + L"one.wmv", target = to + L"\u6708 call.wmv", missing = to + L"nowhere\\x.wmv";
+        make(from, "new"); EXPECT(moveRecording(nullptr, from, from) == S_OK && text(from) == "new");
+        EXPECT(moveRecording(nullptr, from, target) == S_OK && text(target) == "new" && text(from) == "-");
+        make(from, "newer"); EXPECT(moveRecording(nullptr, from, target) == S_OK && text(target) == "newer" && text(from) == "-");  // the save window has asked
+        make(from, "third"); HANDLE open = CreateFileW(target.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); EXPECT(FAILED(moveRecording(nullptr, from, target)) && text(from) == "third"); CloseHandle(open); EXPECT(text(target) == "newer");
+        EXPECT(FAILED(moveRecording(nullptr, from, missing)) && text(from) == "third"); DeleteFileW(target.c_str()); DeleteFileW(from.c_str());
+    }
+    EXPECT(RemoveDirectoryW(dir.c_str()));
 }
 
 // ------------------------------------------------------------ file checking
@@ -361,7 +362,7 @@ int wmain(int argc, wchar_t** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); CoInitializeEx(nullptr, COINIT_MULTITHREADED); MFStartup(MF_VERSION); timeBeginPeriod(1);
     const std::wstring mode = argc > 1 ? argv[1] : L""; char text[512] = ""; if (argc > 2) WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, text, 512, nullptr, nullptr);
     if (argc > 3) { const std::wstring exe = argv[2]; soundOnly = GetPrivateProfileIntW(L"Luna", L"SoundOnly", 0, (exe.substr(0, exe.find_last_of(L'\\') + 1) + L"Luna.ini").c_str()) != 0; }
-    if (mode == L"unit") { testLayout(); testKeyFrames(); testGovernor(); testDetail(); testTimeline(); testFingerprint(); testRename(); testSound(); for (int lag : {0, 8, -8}) testWriter(lag); }
+    if (mode == L"unit") { testLayout(); testKeyFrames(); testGovernor(); testDetail(); testTimeline(); testFingerprint(); testMove(argc > 2 ? argv[2] : L""); testSound(); for (int lag : {0, 8, -8}) testWriter(lag); }
     else if (mode == L"verify" && argc > 2) { char dump[512] = ""; if (argc > 4) WideCharToMultiByte(CP_UTF8, 0, argv[3], -1, dump, 512, nullptr, nullptr); verify(argv[2], 0, *dump ? dump : nullptr, argc > 4 ? _wtof(argv[4]) : 0); }
     else if (mode == L"audio") audio();
     else if (mode == L"sync" && argc > 2) sync(argv[2]);

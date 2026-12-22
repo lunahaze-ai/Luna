@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "app/SaveDialog.h"
 #include "capture/Displays.h"
 #include "platform/Common.h"
 #include "recording/RecordingSession.h"
@@ -41,12 +42,11 @@ private:
     void toggleRecording() override;
     void togglePause() override;
     void openRecordings() override;
-    std::wstring lastRecording() const override;
-    HRESULT renameRecording(const std::wstring& path, const std::wstring& name) override;
-    void tellRenamed(HRESULT result) override;
-    void discardRecording(const std::wstring& path) override;
+    void showRecording() override;
+    bool undecided() const override;
+    void saveRecording() override;
+    void discardRecording() override;
     void undoDiscard() override;
-    void showRename(const RECT& beside) override { panel_.open(beside, ui::ControlPanel::Page::Rename); }
     void changeSettings(const Settings& settings) override;
     void showPanel(const RECT& beside, bool menu) override {
         panel_.open(beside, menu ? ui::ControlPanel::Page::Menu : ui::ControlPanel::Page::Bar);
@@ -65,6 +65,8 @@ private:
     void onPower(WPARAM event);
     void resumeAfterSleep();
     void finishDiscard();
+    void decide(const std::wstring& path);
+    void leaveWhenDone();
     void updatePresentation();
     void updateStatus();
     // The monitor to record; empty for the entire desktop.
@@ -77,7 +79,10 @@ private:
     ui::ControlPanel panel_{*this};
     std::optional<RecordingSession> session_;
     Settings settings_;
-    std::wstring lastRecording_;
+    std::wstring lastRecording_;  // what "Show" points at
+    std::wstring undecided_;      // waits for Save or Discard
+    SaveDialog saveDialog_;
+    bool saving_ = false;         // from the save window until the file has moved
     std::wstring discarded_;  // still in its folder until the offer to undo ends
     uint32_t audio_ = 3;
     bool startKey_ = false;

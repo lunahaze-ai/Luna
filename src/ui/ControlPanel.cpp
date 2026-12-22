@@ -38,7 +38,6 @@ enum Id : int {
     kBack,
     kScreen,
     kQuality,
-    kRename,
     kOpen,
     kSettings,
     kQuit,
@@ -47,7 +46,6 @@ enum Id : int {
     kFloating,
     kNotify,
     kSave,
-    kName,
     kDiscard,
     kQualityFirst = 120,
     kSound = 129,
@@ -79,34 +77,7 @@ const QualityText& qualityText(bool soundOnly, int quality) { return (soundOnly 
 bool isActive(State s) { return s != State::Idle; }
 bool isQuality(int id) { return id >= kQualityFirst && id < kQualityFirst + 3; }
 
-std::wstring textOf(HWND window) {
-    std::wstring text(GetWindowTextLengthW(window) + 1, L'\0');
-    text.resize(GetWindowTextW(window, text.data(), static_cast<int>(text.size())));
-    return text;
-}
-
 }  // namespace
-
-std::wstring fileStem(const std::wstring& path) {
-    const std::wstring name = path.substr(path.find_last_of(L'\\') + 1);
-    return name.substr(0, name.find_last_of(L'.'));
-}
-
-std::wstring renameProblem(HRESULT error) {
-    switch (HRESULT_CODE(error)) {
-        case ERROR_INVALID_NAME:
-            return L"Type a name";
-        case ERROR_ALREADY_EXISTS:
-        case ERROR_FILE_EXISTS:
-            return L"Name already used";
-        case ERROR_SHARING_VIOLATION:
-            return L"Video is open";
-        case ERROR_FILE_NOT_FOUND:
-        case ERROR_PATH_NOT_FOUND:
-            return L"File not found";
-    }
-    return L"Cannot rename";
-}
 
 // ------------------------------------------------------------------ lifetime
 
@@ -134,8 +105,6 @@ void ControlPanel::open(const RECT& beside, Page page) {
     theme_ = Theme::panel();
     showFocus_ = false;
     page_ = page;
-    hasBar_ = page != Page::Rename;  // naming a new recording needs nothing else
-    if (page == Page::Rename) target_ = host_.lastRecording();
     MONITORINFO monitor{};
     monitor.cbSize = sizeof(monitor);
     GetMonitorInfoW(MonitorFromRect(&beside_, MONITOR_DEFAULTTONEAREST), &monitor);
@@ -153,11 +122,8 @@ void ControlPanel::open(const RECT& beside, Page page) {
 void ControlPanel::destroy() {
     if (!window_) return;
     controls_.clear();  // the windows go with their parent
-    edit_ = nullptr;
     const HWND window = std::exchange(window_, nullptr);
     DestroyWindow(window);
-    if (editFont_) DeleteObject(std::exchange(editFont_, nullptr));
-    if (editBrush_) DeleteObject(std::exchange(editBrush_, nullptr));
     interval_ = 0;
     closing_ = false;
     surface_.reset();
@@ -176,9 +142,9 @@ void ControlPanel::close() {
 void ControlPanel::refresh() {
     if (!isOpen()) return;
     const State state = host_.session().state();
-    if (isActive(state) != isActive(builtFor_)) {
+    if (isActive(state) != isActive(builtFor_) || (page_ == Page::Menu && host_.undecided() != builtUndecided_)) {
         // The screen and quality are fixed while recording.
-        if (page_ == Page::Screen || page_ == Page::Quality) page_ = Page::Menu;
+        if (isActive(state) && (page_ == Page::Screen || page_ == Page::Quality)) page_ = Page::Menu;
         build(true);
     }
     for (const auto& c : controls_) {
@@ -197,7 +163,6 @@ void ControlPanel::refresh() {
 }
 
 void ControlPanel::showPage(Page page) {
-    if (page == Page::Rename) target_ = host_.lastRecording();
     page_ = page;
     build(true);
     tick();
@@ -205,12 +170,7 @@ void ControlPanel::showPage(Page page) {
 }
 
 void ControlPanel::focusFirst() {
-    if (edit_) {
-        SetFocus(edit_);
-        SendMessageW(edit_, EM_SETSEL, 0, -1);
-    } else if (!controls_.empty()) {
-        SetFocus(controls_.front()->window);
-    }
+    if (!controls_.empty()) SetFocus(controls_.front()->window);
 }
 
 // -------------------------------------------------------------------- layout
@@ -258,7 +218,7 @@ float ControlPanel::measure() {
         case Page::Menu:
             // Choices or sound meters, then the folder, the settings and the way out.
             height += active ? 2 * 28 : 2 * kRow;
-            if (!active && !host_.lastRecording().empty()) height += kRow;
+            if (!active && host_.undecided()) height += 2 * kRow + kDivider;
             return height + 3 * kRow + 2 * kDivider;
         case Page::Screen:
             return height + kRow * (2 + displays_.size() + (displays_.size() > 1));
@@ -266,8 +226,6 @@ float ControlPanel::measure() {
             return height + 4 * kRow + kNote;
         case Page::Settings:
             return height + 5 * kRow;
-        case Page::Rename:
-            return height + kRow + 32 + 6 + 28 + 4;
     }
     return height;
 }
@@ -275,7 +233,6 @@ float ControlPanel::measure() {
 void ControlPanel::build(bool animate) {
     std::vector<std::unique_ptr<Control>> old;
     old.swap(controls_);
-    const HWND oldEdit = std::exchange(edit_, nullptr);
     const bool hadFocus = GetForegroundWindow() == window_;
     displays_ = enumerateDisplays();
     dividers_.clear();
@@ -288,7 +245,7 @@ void ControlPanel::build(bool animate) {
     // The picture keeps the larger height until the next change; its unused part
     // is transparent and lets clicks through.
     const float menu = glide ? (std::max)(before, menuHeight_) : menuHeight_;
-    const float below = hasBar_ ? kBarHeight + kBetween : 0;
+    const float below = kBarHeight + kBetween;
     height_ = 2 * kShadow + menu + below;
     bar_ = {kShadow, downwards_ ? kShadow : height_ - kShadow - kBarHeight, kBarWidth, kBarHeight};
     const float y = (downwards_ ? kShadow + below : height_ - kShadow - below - menuHeight_) + kPad;
@@ -308,19 +265,12 @@ void ControlPanel::build(bool animate) {
         case Page::Settings:
             buildSettings(y);
             break;
-        case Page::Rename:
-            buildRename(y);
-            if (oldEdit) {  // still the same page
-                SetWindowTextW(edit_, textOf(oldEdit).c_str());
-                SendMessageW(edit_, EM_SETMODIFY, SendMessageW(oldEdit, EM_GETMODIFY, 0, 0), 0);
-            }
-            break;
     }
-    if (hasBar_) buildBar();
+    buildBar();
     builtFor_ = host_.session().state();
+    builtUndecided_ = host_.undecided();
     if (hadFocus) focusFirst();
     for (const auto& c : old) DestroyWindow(c->window);
-    if (oldEdit) DestroyWindow(oldEdit);
     if (glide) {
         content_.jump(0);
         content_.set(1, 220);
@@ -332,7 +282,7 @@ void ControlPanel::buildBar() {
     const float middle = bar_.Y + kBarHeight / 2;
     const gp::RectF more(bar_.GetRight() - 11 - 26, middle - 13, 26, 26);
     if (isActive(state)) {
-        add(kStop, Style::Orb, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {bar_.X + 5, bar_.Y + 5, 38, 38}, L"Stop and save");
+        add(kStop, Style::Orb, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {bar_.X + 5, bar_.Y + 5, 38, 38}, L"Stop recording");
         gp::RectF pause = more;
         pause.Offset(-30, 0);
         add(kPause, Style::Circle, BS_PUSHBUTTON | WS_TABSTOP, pause, L"Pause", L'\uE769');
@@ -356,6 +306,12 @@ void ControlPanel::buildMenu(float y) {
         bodyY_ = y;
         y += 2 * 28;
     } else {
+        if (host_.undecided()) {
+            row(kSave, y, L"Save recording\u2026", L'\uE74E');
+            row(kDiscard, y + kRow, L"Discard recording", L'\uE74D');
+            y += 2 * kRow;
+            divide();
+        }
         Control& source = row(kScreen, y, L"Record", host_.settings().soundOnly ? L'\uE720' : L'\uE7F4');
         source.detail = screenName();
         source.opensPage = true;
@@ -368,12 +324,6 @@ void ControlPanel::buildMenu(float y) {
         y += kRow;
     }
     divide();
-    if (const std::wstring last = host_.lastRecording(); !isActive(host_.session().state()) && !last.empty()) {
-        Control& c = row(kRename, y, L"Rename", L'\uE70F');
-        c.detail = fileStem(last);
-        SetWindowTextW(c.window, (L"Rename the last recording, " + c.detail).c_str());
-        y += kRow;
-    }
     row(kOpen, y, L"Open recordings", L'\uE8B7');
     y += kRow;
     row(kSettings, y, L"Settings", L'\uE713');
@@ -382,10 +332,10 @@ void ControlPanel::buildMenu(float y) {
     row(kQuit, y, L"Exit Luna", L'\uE7E8');
 }
 
-float ControlPanel::header(float y, const wchar_t* title, bool back) {
+float ControlPanel::header(float y, const wchar_t* title) {
     title_ = title;
     bodyY_ = y;
-    if (back) add(kBack, Style::Back, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, L"Back");
+    add(kBack, Style::Back, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, L"Back");
     return y + kRow;
 }
 
@@ -434,35 +384,11 @@ void ControlPanel::buildSettings(float y) {
     toggle(kFloating, L"Floating status", L"Floating status. Only you can see it", s.floatingStatus);
     toggle(kNotify, L"Notify when saved", L"Show a message when a recording is saved", s.notifyOnSave);
     toggle(kStartup, L"Start with Windows", L"Start with Windows", startsWithWindows());
-    Control& folder = add(kFolder, Style::Row, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, L"Save to");
+    Control& folder = add(kFolder, Style::Row, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, L"Default folder");
     folder.detail = s.folder.substr(s.folder.find_last_of(L'\\') + 1);
     if (folder.detail.empty()) folder.detail = s.folder;
     folder.opensPage = true;
-    SetWindowTextW(folder.window, (L"Save recordings to " + s.folder + L". Change").c_str());
-}
-
-void ControlPanel::buildRename(float y) {
-    problem_.clear();
-    y = header(y, L"Name this recording", hasBar_);
-    const auto px = [this](float v) { return static_cast<int>(std::lround(v * dpi_ / 96)); };
-    if (editFont_) DeleteObject(editFont_);
-    editFont_ = CreateFontW(-px(kText), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                            CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    field_ = {kMenuX + kPad + 6, y, kMenuWidth - 2 * kPad - 12, 32};
-    // A native text field: selection, undo, input methods and screen readers work.
-    // drawField() copies its picture into ours.
-    const RECT r = pixels({field_.X + 9, field_.Y + 7, field_.Width - 18, 18});
-    edit_ = CreateWindowExW(0, L"EDIT", fileStem(target_).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | ES_AUTOHSCROLL,
-                            r.left, r.top, r.right - r.left, r.bottom - r.top, window_,
-                            reinterpret_cast<HMENU>(static_cast<INT_PTR>(kName)), GetModuleHandleW(nullptr), nullptr);
-    SendMessageW(edit_, WM_SETFONT, reinterpret_cast<WPARAM>(editFont_), FALSE);
-    SendMessageW(edit_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
-    SendMessageW(edit_, EM_LIMITTEXT, 120, 0);
-    SendMessageW(edit_, EM_SETMODIFY, FALSE, 0);
-    y += 32 + 6;
-    add(kSave, Style::Save, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {field_.GetRight() - 58, y, 58, 28}, L"Save");
-    add(kDiscard, Style::Discard, BS_PUSHBUTTON | WS_TABSTOP, {field_.GetRight() - 58 - 6 - 68, y, 68, 28}, L"Discard");
-    SetWindowTextW(controls_.back()->window, L"Discard this recording");
+    SetWindowTextW(folder.window, (L"Default folder, " + s.folder + L". Change").c_str());
 }
 
 // ------------------------------------------------------------------ commands
@@ -481,12 +407,8 @@ void ControlPanel::onCommand(int id) {
     if (closing_) return;
     Settings settings = host_.settings();
     if (id == IDCANCEL) {
-        const bool subpage = page_ != Page::Bar && page_ != Page::Menu && hasBar_;
+        const bool subpage = page_ != Page::Bar && page_ != Page::Menu;
         subpage ? showPage(Page::Menu) : close();
-        return;
-    }
-    if (id == kSave || (id == IDOK && edit_)) {
-        saveName();
         return;
     }
     if (id == IDOK) {
@@ -503,9 +425,13 @@ void ControlPanel::onCommand(int id) {
             close();
             host_.toggleRecording();
             return;
+        case kSave:
+            close();
+            host_.saveRecording();
+            return;
         case kDiscard:
             close();
-            host_.discardRecording(target_);
+            host_.discardRecording();
             return;
         case kPause:
             host_.togglePause();
@@ -521,9 +447,6 @@ void ControlPanel::onCommand(int id) {
             return;
         case kQuality:
             showPage(Page::Quality);
-            return;
-        case kRename:
-            showPage(Page::Rename);
             return;
         case kSettings:
             showPage(Page::Settings);
@@ -608,25 +531,6 @@ void ControlPanel::chooseFolder() {
     tick();
 }
 
-bool ControlPanel::nameEdited() const {
-    return edit_ && SendMessageW(edit_, EM_GETMODIFY, 0, 0) && textOf(edit_) != fileStem(target_);
-}
-
-void ControlPanel::saveName() {
-    const HRESULT hr = host_.renameRecording(target_, textOf(edit_));
-    if (FAILED(hr)) {
-        problem_ = renameProblem(hr);
-        focusFirst();
-        MessageBeep(MB_ICONWARNING);
-        draw();
-    } else if (hasBar_) {
-        showPage(Page::Menu);
-    } else {
-        close();
-        host_.tellRenamed(hr);
-    }
-}
-
 // ------------------------------------------------------------------- drawing
 
 void ControlPanel::tick() {
@@ -648,7 +552,7 @@ void ControlPanel::tick() {
     bool moving = appear_.active() || content_.active() || menuNow_.active();
     for (const auto& c : controls_) moving = moving || c->hover.active() || c->on.active();
     const State state = host_.session().state();
-    const UINT wanted = moving ? 15 : isEnding(state) && theme_.motion ? 33 : state == State::Recording || edit_ ? 60 : 500;
+    const UINT wanted = moving ? 15 : isEnding(state) && theme_.motion ? 33 : state == State::Recording ? 60 : 500;
     if (wanted != interval_) SetTimer(window_, kTimer, interval_ = wanted, nullptr);
 }
 
@@ -681,7 +585,7 @@ const ControlPanel::Control* ControlPanel::pointedAt() const {
 
 gp::RectF ControlPanel::menuCard() const {
     const float height = menuNow_.value();
-    const float below = hasBar_ ? kBarHeight + kBetween : 0;
+    const float below = kBarHeight + kBetween;
     return {kMenuX, downwards_ ? kShadow + below : height_ - kShadow - below - height, kMenuWidth, height};
 }
 
@@ -735,13 +639,6 @@ void ControlPanel::drawControl(gp::Graphics& g, Control& c) {
         radius = r.Height / 2;
         fillRound(g, r, radius, mix(theme_.card, theme_.cardHover, hover));
         drawText(g, std::wstring(1, c.symbol), r, 11, Weight::Symbol, fade(ink, enabled ? 1 : 0.4f), Align::Center);
-    } else if (c.style == Style::Save) {
-        fillRound(g, r, radius, mix(theme_.accent, theme_.text, contrast ? 0 : 0.18f * hover));
-        drawText(g, c.label, r, kText, Weight::Semibold, theme_.accentText, Align::Center);
-    } else if (c.style == Style::Discard) {
-        fillRound(g, r, radius, mix(theme_.card, theme_.cardHover, hover));
-        if (contrast) strokeRound(g, r, radius, theme_.stroke, 1);
-        drawText(g, c.label, r, kText, Weight::Regular, contrast ? ink : mix(theme_.text, theme_.danger, hover), Align::Center);
     } else {
         if (hover > 0) {
             fillRound(g, r, radius, fade(theme_.cardHover, hover));
@@ -827,20 +724,13 @@ void ControlPanel::drawMenu(gp::Graphics& g) {
     if (!title_.empty()) {
         const Control* c = pointedAt();
         const bool inverted = theme_.highContrast && c && c->id == kBack && c->hover.target() > 0;
-        const bool failed = page_ == Page::Rename && !problem_.empty();
-        drawText(g, failed ? problem_ : title_, {hasBar_ ? x + 30 : x + 8, bodyY_, 170, kRow}, kText, Weight::Semibold,
-                 inverted ? theme_.accentText : failed ? theme_.warning : theme_.text);
+        drawText(g, title_, {x + 30, bodyY_, 170, kRow}, kText, Weight::Semibold, inverted ? theme_.accentText : theme_.text);
         if (page_ == Page::Settings) drawText(g, L"" LUNA_VERSION, {x + 150, bodyY_, kMenuWidth - 2 * kPad - 160, kRow}, kSmall, Weight::Regular, inverted ? theme_.accentText : theme_.textDim, Align::Right);
     }
     if (page_ == Page::Quality) {
         const Control* c = pointedAt();
         const int i = c && isQuality(c->id) ? c->id - kQualityFirst : static_cast<int>(host_.settings().quality);
         drawText(g, qualityText(host_.settings().soundOnly, i).size, {x + 10, bodyY_ + 4 * kRow, 210, kNote}, kSmall, Weight::Regular, theme_.textDim);
-    } else if (page_ == Page::Rename) {
-        const bool focused = GetFocus() == edit_;
-        fillRound(g, field_, 8, theme_.field);
-        strokeRound(g, field_, 8, !problem_.empty() ? theme_.warning : focused ? theme_.accent : theme_.stroke, focused ? 1.5f : 1.f);
-        drawText(g, L"Esc to cancel", {field_.X + 2, field_.GetBottom() + 6, 78, 28}, kSmall, Weight::Regular, theme_.textDim);
     }
 }
 
@@ -891,35 +781,6 @@ void ControlPanel::drawBar(gp::Graphics& g) {
         if (c->style == Style::Circle) drawControl(g, *c);
 }
 
-// Copies the native text field into the picture and adds its caret.
-void ControlPanel::drawField() {
-    const gp::RectF box(field_.X + 9, field_.Y + 7, field_.Width - 18, 18);
-    const RECT r = pixels(box);
-    const HDC dc = surface_.dc();
-    GdiFlush();
-    const int saved = SaveDC(dc);
-    SetViewportOrgEx(dc, r.left, r.top, nullptr);
-    IntersectClipRect(dc, 0, 0, r.right - r.left, r.bottom - r.top);
-    // Only the client part: together with the background it would paint its text twice.
-    const RECT all{0, 0, r.right - r.left, r.bottom - r.top};
-    const HBRUSH paper = CreateSolidBrush(theme_.field.ToCOLORREF());
-    FillRect(dc, &all, paper);
-    DeleteObject(paper);
-    SendMessageW(edit_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT);
-    const Ticks blink = GetCaretBlinkTime() * kTicksPerMs;
-    POINT caret{};
-    if (GetFocus() == edit_ && GetCaretPos(&caret) && (GetCaretBlinkTime() == INFINITE || (nowTicks() - typedAt_) / (std::max)(blink, Ticks(1)) % 2 == 0)) {
-        const int thick = (std::max)(1, static_cast<int>(dpi_ / 96));
-        const RECT bar{caret.x, 1, caret.x + thick, r.bottom - r.top - 1};
-        const HBRUSH brush = CreateSolidBrush(theme_.text.ToCOLORREF());
-        FillRect(dc, &bar, brush);
-        DeleteObject(brush);
-    }
-    RestoreDC(dc, saved);
-    GdiFlush();
-    surface_.makeOpaque(r);  // GDI leaves the transparency undefined
-}
-
 void ControlPanel::draw() {
     if (!window_) return;
     const float k = dpi_ / 96.0f;
@@ -946,12 +807,9 @@ void ControlPanel::draw() {
             }
             g->Restore(state);
         }
-        if (hasBar_) {
-            drawCard(*g, bar_, kBarHeight / 2);
-            drawBar(*g);
-        }
+        drawCard(*g, bar_, kBarHeight / 2);
+        drawBar(*g);
     }
-    if (edit_ && !content_.active()) drawField();
     present();
 }
 
@@ -964,8 +822,8 @@ void ControlPanel::present() {
     const RECT& area = monitor.rcWork;
     const float k = dpi_ / 96.0f;
     const auto px = [k](float v) { return static_cast<LONG>(std::lround(v * k)); };
-    const LONG left = px(hasBar_ ? kShadow : kMenuX);  // where the visible part starts
-    const LONG width = px(hasBar_ ? kBarWidth : kMenuWidth);
+    const LONG left = px(kShadow);  // where the visible part starts
+    const LONG width = px(kBarWidth);
     const LONG lowest = area.left + px(kEdge);
     const LONG x = std::clamp((beside_.left + beside_.right - width) / 2, lowest, (std::max)(lowest, area.right - px(kEdge) - width));
     const float slide = (1 - appear_.value()) * 8;
@@ -984,33 +842,13 @@ LRESULT ControlPanel::handle(UINT message, WPARAM wParam, LPARAM lParam) {
             tick();
             return 0;
         case WM_COMMAND:
-            if (LOWORD(wParam) == kName) {
-                if (HIWORD(wParam) == EN_CHANGE) {
-                    problem_.clear();
-                    typedAt_ = nowTicks();  // the caret stays visible while typing
-                }
-                if (edit_ && surface_.dc()) draw();
-                return 0;
-            }
             if (HIWORD(wParam) == BN_CLICKED) onCommand(LOWORD(wParam));
             return 0;
         case WM_ACTIVATE:
             if (LOWORD(wParam) == WA_INACTIVE && !browsing_ && !closing_) {
-                // As in Explorer, clicking elsewhere keeps the typed name; Esc discards it.
-                const bool rename = nameEdited();
-                const std::wstring name = rename ? textOf(edit_) : L"";
                 close();
-                if (rename) host_.tellRenamed(host_.renameRecording(target_, name));
             }
             return 0;
-        case WM_CTLCOLOREDIT: {
-            const HDC dc = reinterpret_cast<HDC>(wParam);
-            SetTextColor(dc, theme_.text.ToCOLORREF());
-            SetBkColor(dc, theme_.field.ToCOLORREF());
-            if (editBrush_) DeleteObject(editBrush_);
-            editBrush_ = CreateSolidBrush(theme_.field.ToCOLORREF());
-            return reinterpret_cast<LRESULT>(editBrush_);
-        }
         case WM_CLOSE:
             close();
             return 0;

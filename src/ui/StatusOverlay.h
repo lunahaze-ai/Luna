@@ -13,9 +13,9 @@ namespace luna::ui {
 // the pointer is over it.
 class StatusOverlay {
 public:
-    // Buttons in a message: open the recordings, or also rename the last one, or
-    // take back discarding it.
-    enum class Offer { None, Show, RenameOrShow, Undo };
+    // The button in a message: show the recording in its folder, or take back
+    // discarding it.
+    enum class Offer { None, Show, Undo };
 
     explicit StatusOverlay(Host& host) : host_(host) {}
     ~StatusOverlay() { destroy(); }
@@ -24,14 +24,18 @@ public:
     void setAnchor(POINT anchor) { anchor_ = anchor; }
     // Call after every change of state or settings.
     void refresh();
+    void dismiss() { messageUntil_ = 0; }  // the message; call refresh() afterwards
+    RECT workArea() const;  // of its monitor
+    bool visible() const { return window_ != nullptr; }
     // Shows a message for a few seconds. False if messages cannot be kept private.
     bool notify(Light light, const std::wstring& title, const std::wstring& detail, Offer offer = Offer::None);
     // True while the message with this offer can still be clicked.
     bool offers(Offer offer) const { return messageUntil_ && offer_ == offer; }
 
 private:
-    enum class View { Hidden, Recording, Paused, Saving, Message };
-    enum class Target { None, Body, Pause, Stop, Show, Rename, Undo };
+    // Question: save or discard? It stays until it is answered.
+    enum class View { Hidden, Recording, Paused, Saving, Question, Message };
+    enum class Target { None, Body, Pause, Stop, Show, Save, Discard, Undo };
 
     static LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT handle(UINT message, WPARAM wParam, LPARAM lParam);
@@ -47,8 +51,10 @@ private:
     void drawLight(gp::Graphics& g, const gp::RectF& box, float shown) const;
     RECT pillOnScreen() const;
     bool tall() const;
+    float pillHeight() const;
     float contentWidth(gp::Graphics& g) const;
     std::wstring caption() const;
+    std::wstring facts() const;  // length and size of the last recording
     POINT restingPlace(const RECT& area, UINT dpi) const;
     void drop();
     Target hit(POINT client) const;
@@ -77,7 +83,7 @@ private:
     bool dragging_ = false;
     POINT grip_{};
     POINT position_{};
-    gp::RectF pill_, pauseButton_, stopButton_, showButton_, renameButton_, undoButton_;  // in 96-DPI units
+    gp::RectF pill_, pauseButton_, stopButton_, showButton_, saveButton_, discardButton_, undoButton_;  // in 96-DPI units
 };
 
 }  // namespace luna::ui

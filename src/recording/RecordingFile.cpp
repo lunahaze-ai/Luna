@@ -2,6 +2,7 @@
 
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <wchar.h>
 
 namespace luna {
@@ -15,45 +16,27 @@ std::wstring withSuffix(const std::wstring& stem, int attempt) {
     return attempt == 0 ? stem : stem + L"_" + std::to_wstring(attempt + 1);
 }
 
-// Windows reserves these names in every folder, with any extension.
-bool isDeviceName(const std::wstring& name) {
-    const std::wstring stem = name.substr(0, name.find(L'.'));
-    for (const wchar_t* device : {L"CON", L"PRN", L"AUX", L"NUL"})
-        if (!_wcsicmp(stem.c_str(), device)) return true;
-    return stem.size() == 4 && (!_wcsnicmp(stem.c_str(), L"COM", 3) || !_wcsnicmp(stem.c_str(), L"LPT", 3)) && iswdigit(stem[3]);
-}
-
 }  // namespace
 
-std::wstring cleanFileName(const std::wstring& typed) {
-    constexpr size_t kMaxLength = 120;
-    std::wstring name;
-    for (const wchar_t c : typed) {
-        if (c < 32 || c == 127 || wcschr(L"?*\"<>", c)) continue;
-        name += wcschr(L"/\\:|", c) ? L'-' : c;
-    }
-    const auto trim = [&name] {
-        name.erase(0, name.find_first_not_of(L' '));
-        name.erase(name.find_last_not_of(L" .") + 1);
-    };
-    trim();
-    for (const wchar_t* extension : {L".wmv", L".mp3"})
-        if (name.size() >= 4 && !_wcsicmp(name.c_str() + name.size() - 4, extension)) name.resize(name.size() - 4);
-    if (name.size() > kMaxLength) name.resize(kMaxLength);
-    if (!name.empty() && IS_HIGH_SURROGATE(name.back())) name.pop_back();
-    trim();
-    return isDeviceName(name) ? L"_" + name : name;
-}
+HRESULT moveRecording(HWND owner, const std::wstring& from, const std::wstring& to) {
+    if (from == to) return S_OK;
+    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) return S_OK;
+    if (GetLastError() != ERROR_NOT_SAME_DEVICE) return HRESULT_FROM_WIN32(GetLastError());
 
-HRESULT renameRecording(std::wstring& path, const std::wstring& typed) {
-    const std::wstring name = cleanFileName(typed);
-    if (name.empty()) return HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
-    const std::wstring target = path.substr(0, path.find_last_of(L'\\') + 1) + name + path.substr(path.find_last_of(L'.'));
-    if (!exists(path)) return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
-    if (target == path) return S_FALSE;
-    if (!MoveFileExW(path.c_str(), target.c_str(), 0)) return HRESULT_FROM_WIN32(GetLastError());
-    path = target;
-    return S_OK;
+    const size_t slash = to.find_last_of(L'\\');
+    ComPtr<IFileOperation> operation;
+    ComPtr<IShellItem> file, folder;
+    LUNA_CHECK(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&operation)));
+    LUNA_CHECK(operation->SetOperationFlags(FOF_NOCONFIRMATION | FOF_NOERRORUI));
+    LUNA_CHECK(operation->SetOwnerWindow(owner));
+    LUNA_CHECK(SHCreateItemFromParsingName(from.c_str(), nullptr, IID_PPV_ARGS(&file)));
+    LUNA_CHECK(SHCreateItemFromParsingName(to.substr(0, slash + 1).c_str(), nullptr, IID_PPV_ARGS(&folder)));
+    LUNA_CHECK(operation->MoveItem(file.Get(), folder.Get(), to.c_str() + slash + 1, nullptr));
+    LUNA_CHECK(operation->PerformOperations());
+    BOOL aborted = FALSE;
+    operation->GetAnyOperationsAborted(&aborted);
+    if (aborted) return HRESULT_FROM_WIN32(ERROR_CANCELLED);
+    return exists(to) && !exists(from) ? S_OK : E_FAIL;
 }
 
 HRESULT recycle(const std::wstring& path) {

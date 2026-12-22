@@ -38,7 +38,6 @@ public:
     HDC dc() const { return dc_; }
     int width() const { return size_.cx; }
     int height() const { return size_.cy; }
-    void makeOpaque(RECT area);
     const uint32_t* pixels() const { return bits_; }
     std::unique_ptr<gp::Graphics> begin();  // cleared to transparent
 

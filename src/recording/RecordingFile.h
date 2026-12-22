@@ -27,13 +27,10 @@ private:
     std::wstring final_;
 };
 
-// Turns what a person typed into a valid file name without extension; empty if
-// nothing usable is left. "Call 10:30?" becomes "Call 10-30".
-std::wstring cleanFileName(const std::wstring& typed);
-// Gives a finished recording a new name with the same folder and extension and
-// updates `path`.
-// Never replaces another file. S_FALSE if the name stays the same.
-HRESULT renameRecording(std::wstring& path, const std::wstring& typed);
+// Moves a finished recording to where the user wants it, replacing a file there:
+// the save window has already asked about that. Shows Windows' progress window if
+// the target is another drive. The original stays if anything goes wrong.
+HRESULT moveRecording(HWND owner, const std::wstring& from, const std::wstring& to);
 
 // Moves a file to the Recycle Bin. Windows asks first if it has none on that drive.
 HRESULT recycle(const std::wstring& path);

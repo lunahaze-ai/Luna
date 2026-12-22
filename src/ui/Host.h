@@ -21,14 +21,14 @@ public:
     virtual void toggleRecording() = 0;
     virtual void togglePause() = 0;
     virtual void openRecordings() = 0;
-    // The last finished recording; empty if there is none or it is gone.
-    virtual std::wstring lastRecording() const = 0;
-    virtual HRESULT renameRecording(const std::wstring& path, const std::wstring& name) = 0;
-    virtual void tellRenamed(HRESULT result) = 0;
+    virtual void showRecording() = 0;  // the last one, selected in its folder
+    // A finished recording waits for the user to save or discard it. Until then it
+    // is already a complete file in the recordings folder, so it cannot get lost.
+    virtual bool undecided() const = 0;
+    virtual void saveRecording() = 0;  // always asks Windows' save window where to
     // Offers to undo for a few seconds, then moves the file to the Recycle Bin.
-    virtual void discardRecording(const std::wstring& path) = 0;
+    virtual void discardRecording() = 0;
     virtual void undoDiscard() = 0;
-    virtual void showRename(const RECT& beside) = 0;  // opens the name field close by
     virtual void showPanel(const RECT& beside, bool menu) = 0;
     virtual bool panelOpen() const = 0;
     virtual void panelChanged() = 0;  // it opened or began to close

@@ -15,6 +15,7 @@ enum Message : UINT {
     kStateMessage,
     kAudioMessage,
     kDisplayMessage,
+    kSaveMessage,
 };
 
 enum Hotkey : int { kStartKey = 1, kPauseKey = 2 };
@@ -31,6 +32,10 @@ std::wstring describe(HRESULT error) {
     while (!result.empty() && result.back() <= L' ') result.pop_back();
     return result + code;
 }
+
+std::wstring fileName(const std::wstring& path) { return path.substr(path.find_last_of(L'\\') + 1); }
+
+bool exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 }  // namespace
 
@@ -115,6 +120,9 @@ LRESULT Application::handle(UINT message, WPARAM wParam, LPARAM lParam) {
                 notify(ui::Light::Problem, L"Display unavailable", L"Still recording sound. The picture returns with the display.");
             }
             return 0;
+        case kSaveMessage:
+            saveRecording();
+            return 0;
         case WM_TIMER:
             if (wParam == kDiscardTimer) {
                 if (!overlay_.offers(ui::StatusOverlay::Offer::Undo)) finishDiscard();
@@ -173,6 +181,7 @@ void Application::toggleRecording() {
         failed_ = false;
         pausedBySleep_ = false;
         audio_ = kAllAudio;
+        undecided_.clear();  // stays where it is, in the recordings folder
         const HRESULT hr = session_->start({settings_.folder, resolveDisplay(), settings_.quality, settings_.soundOnly});
         if (FAILED(hr)) {
             failed_ = true;
@@ -211,20 +220,17 @@ void Application::onRecordingState(State reported) {
     if (session_->state() == State::Idle) onRecordingFinished();
     resumeAfterSleep();
     updatePresentation();
-    if (exitWhenIdle_ && !session_->active()) DestroyWindow(window_);
+    leaveWhenDone();
 }
 
 void Application::onRecordingFinished() {
     session_->waitUntilFinished(INFINITE);  // the thread is past its last message
     const RecordingResult& result = session_->result();
     failed_ = result.outcome != Outcome::Saved && result.outcome != Outcome::Empty;
-    if (result.outcome == Outcome::Saved || result.outcome == Outcome::DiskFull) lastRecording_ = result.path;
+    if (!result.path.empty()) lastRecording_ = result.path;
     switch (result.outcome) {
         case Outcome::Saved:
-            if (settings_.notifyOnSave)
-                notify(ui::Light::Saved, L"Recording saved",
-                       ui::formatClock(session_->duration()) + L"  \u2022  " + ui::formatSize(session_->bytes()),
-                       ui::StatusOverlay::Offer::RenameOrShow);
+            decide(result.path);
             break;
         case Outcome::Empty:
             notify(ui::Light::Ready, L"Nothing was recorded", L"It was stopped before the sound began.");
@@ -233,8 +239,9 @@ void Application::onRecordingFinished() {
             notify(ui::Light::Problem, L"Recording could not start", describe(result.error));
             break;
         case Outcome::DiskFull:
-            notify(ui::Light::Problem, L"Recording stopped: the disk is almost full", L"Everything up to now is saved.",
+            notify(ui::Light::Problem, L"Recording stopped: the disk is almost full", L"Everything up to now is kept.",
                    ui::StatusOverlay::Offer::Show);
+            undecided_ = result.path;  // asked once the message is gone
             break;
         case Outcome::WriteFailed:
             notify(ui::Light::Problem, L"Recording stopped. What was recorded is kept.", describe(result.error),
@@ -341,44 +348,80 @@ void Application::openRecordings() {
     ShellExecuteW(nullptr, L"open", settings_.folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-std::wstring Application::lastRecording() const {
-    return GetFileAttributesW(lastRecording_.c_str()) == INVALID_FILE_ATTRIBUTES ? std::wstring() : lastRecording_;
-}
-
-HRESULT Application::renameRecording(const std::wstring& path, const std::wstring& name) {
-    std::wstring renamed = path;
-    const HRESULT hr = luna::renameRecording(renamed, name);
-    if (SUCCEEDED(hr) && lastRecording_ == path) lastRecording_ = renamed;
-    return hr;
-}
-
-void Application::tellRenamed(HRESULT result) {
-    if (result == S_OK) {
-        notify(ui::Light::Saved, L"Renamed", ui::fileStem(lastRecording_), ui::StatusOverlay::Offer::Show);
-    } else if (FAILED(result)) {
-        notify(ui::Light::Problem, L"The recording kept its old name", ui::renameProblem(result), ui::StatusOverlay::Offer::Show);
+void Application::showRecording() {
+    PIDLIST_ABSOLUTE item = nullptr;
+    if (!exists(lastRecording_) || FAILED(SHParseDisplayName(lastRecording_.c_str(), nullptr, &item, 0, nullptr))) {
+        openRecordings();
+        return;
     }
+    SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+    CoTaskMemFree(item);
 }
 
-void Application::discardRecording(const std::wstring& path) {
+bool Application::undecided() const { return !undecided_.empty() && !saving_ && exists(undecided_); }
+
+// Asks whether to keep the finished recording at `path`.
+void Application::decide(const std::wstring& path) {
+    undecided_ = path;
+    if (exitWhenIdle_) return;
+    overlay_.dismiss();  // the question matters more than an older message
+    overlay_.refresh();
+    // Where Luna cannot ask privately, the save window does; cancelling it keeps the
+    // file in the recordings folder.
+    if (!overlay_.visible()) PostMessageW(window_, kSaveMessage, 0, 0);
+}
+
+void Application::saveRecording() {
+    if (!undecided()) return;
+    const std::wstring path = undecided_;
+    saving_ = true;
+    overlay_.refresh();
+    // The window opens centred over its owner, which is invisible: put that on the
+    // monitor where the question was.
+    const RECT area = overlay_.workArea();
+    SetWindowPos(window_, nullptr, (area.left + area.right) / 2, (area.top + area.bottom) / 2, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
+    SetForegroundWindow(window_);
+    std::wstring target;
+    HRESULT hr = saveDialog_.ask(window_, path, target);
+    if (SUCCEEDED(hr)) hr = moveRecording(window_, path, target);
+    saving_ = false;
+
+    // Meanwhile another recording may have started, and even ended.
+    if (SUCCEEDED(hr)) {
+        if (undecided_ == path) undecided_.clear();
+        if (lastRecording_ == path) lastRecording_ = target;
+        if (settings_.notifyOnSave && !exitWhenIdle_) notify(ui::Light::Saved, L"Saved", fileName(target), ui::StatusOverlay::Offer::Show);
+    } else if (hr != HRESULT_FROM_WIN32(ERROR_CANCELLED) && !exitWhenIdle_) {
+        notify(ui::Light::Problem, L"The recording could not be saved there", describe(hr));
+    }
+    overlay_.refresh();
+    panel_.refresh();
+    leaveWhenDone();
+}
+
+void Application::discardRecording() {
+    if (!undecided()) return;
     finishDiscard();  // an earlier one
-    discarded_ = path;
-    if (lastRecording_ == path) lastRecording_.clear();
+    discarded_ = std::exchange(undecided_, {});
     if (overlay_.notify(ui::Light::Ready, L"Recording discarded", {}, ui::StatusOverlay::Offer::Undo)) {
         SetTimer(window_, kDiscardTimer, 500, nullptr);
     } else {
         finishDiscard();
         tray_->notify(L"Recording discarded", L"It is in the Recycle Bin.", false);
     }
+    panel_.refresh();
 }
 
 void Application::undoDiscard() {
     if (discarded_.empty()) return;
     KillTimer(window_, kDiscardTimer);
-    if (lastRecording_.empty()) lastRecording_ = discarded_;
-    const bool last = lastRecording_ == discarded_;
-    const std::wstring name = ui::fileStem(std::exchange(discarded_, {}));
-    notify(ui::Light::Saved, L"Kept", name, last ? ui::StatusOverlay::Offer::RenameOrShow : ui::StatusOverlay::Offer::Show);
+    const std::wstring path = std::exchange(discarded_, {});
+    if (undecided_.empty() && !session_->active()) {
+        decide(path);  // back to the question
+        panel_.refresh();
+    } else {
+        notify(ui::Light::Saved, L"Kept", fileName(path));
+    }
 }
 
 void Application::finishDiscard() {
@@ -386,7 +429,7 @@ void Application::finishDiscard() {
     KillTimer(window_, kDiscardTimer);
     const std::wstring path = std::exchange(discarded_, {});
     if (SUCCEEDED(recycle(path))) return;
-    if (lastRecording_.empty()) lastRecording_ = path;
+    lastRecording_ = path;
     if (!exitWhenIdle_)
         notify(ui::Light::Problem, L"The recording could not be discarded", L"It is probably open in another app.", ui::StatusOverlay::Offer::Show);
 }
@@ -410,9 +453,13 @@ void Application::requestExit() {
     if (session_->active()) {
         session_->stop();
         updatePresentation();
-    } else {
-        DestroyWindow(window_);
     }
+    saveDialog_.cancel();  // the recording stays in the recordings folder
+    leaveWhenDone();
+}
+
+void Application::leaveWhenDone() {
+    if (exitWhenIdle_ && !saving_ && !session_->active()) DestroyWindow(window_);
 }
 
 }  // namespace luna

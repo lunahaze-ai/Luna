@@ -7,11 +7,6 @@ enum class Light { Brand, Ready, Recording, Paused, Saving, Saved, Problem };
 
 gp::Color lightColor(Light light);
 
-// Luna's logo: a plain crescent. The tray icons are the same crescent in the
-// colour of the state; Paused and Problem also carry a mark inside its curve, so
-// that they differ by more than colour.
-void drawMoon(gp::Graphics& g, gp::RectF box, Light light);
-
 // Sound, a small wave, takes the place of the dot when only sound is recorded.
 enum class Mark { None, Dot, Sound, Stop, Pause, Tick, Alert };
 

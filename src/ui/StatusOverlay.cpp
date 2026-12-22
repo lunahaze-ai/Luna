@@ -9,10 +9,11 @@ constexpr wchar_t kClass[] = L"LunaStatusOverlay";
 constexpr UINT_PTR kTimer = 1;
 // Sizes in 96-DPI units. The window is larger than the capsule so that the
 // shadow and the changing width never need a resize.
-constexpr float kWindowWidth = 400;
+constexpr float kWindowWidth = 440;
 constexpr float kWindowHeight = 72;
 constexpr float kMargin = 12;     // room for the shadow
 constexpr float kHeight = 30;
+constexpr float kQuestionHeight = 40;
 constexpr float kTallHeight = 46;  // problems have a second line
 constexpr float kGap = 10;        // to the screen edge
 constexpr float kInset = 6;
@@ -22,8 +23,12 @@ constexpr float kButtons = 2 * kButton + 4;
 constexpr float kText = 12;
 constexpr float kRestOpacity = 0.92f;  // steps back until the pointer comes near
 constexpr Ticks kMessageTime = 4 * kTicksPerSecond;
-constexpr Ticks kRenameTime = 8 * kTicksPerSecond;  // long enough to decide
+constexpr Ticks kUndoTime = 8 * kTicksPerSecond;  // long enough to notice
 constexpr Ticks kWarningTime = 7 * kTicksPerSecond;
+
+constexpr wchar_t kQuestion[] = L"Keep this?";
+constexpr float kDiscardWidth = 62;
+constexpr float kSaveWidth = 54;
 
 float seconds() { return static_cast<float>(nowTicks() % (3600 * kTicksPerSecond)) / kTicksPerSecond; }
 
@@ -78,6 +83,7 @@ void StatusOverlay::destroy() {
 StatusOverlay::View StatusOverlay::wantedView() const {
     if (messageUntil_) return View::Message;
     const State state = host_.session().state();
+    if (state == State::Idle && host_.undecided()) return View::Question;
     // The open panel shows the same, so the capsule makes room for it.
     if (state == State::Idle || !host_.settings().floatingStatus || host_.panelOpen()) return View::Hidden;
     return isEnding(state) ? View::Saving : isPaused(state) ? View::Paused : View::Recording;
@@ -99,7 +105,7 @@ void StatusOverlay::setView(View view) {
     content_.jump(0);
     content_.set(1, theme_.motion ? 240 : 1);
     view_ = view;
-    const std::wstring spoken = view == View::Message ? title_ + L". " + detail_ : L"Luna: " + caption();
+    const std::wstring spoken = view == View::Message ? title_ + L". " + detail_ : view == View::Question ? std::wstring(L"Save this recording? Save or Discard. Both are also in Luna's menu.") : L"Luna: " + caption();
     SetWindowTextW(window_, spoken.c_str());
     // Lets screen readers announce the change without moving the focus.
     NotifyWinEvent(EVENT_SYSTEM_ALERT, window_, OBJID_CLIENT, CHILDID_SELF);
@@ -120,7 +126,7 @@ bool StatusOverlay::notify(Light light, const std::wstring& title, const std::ws
     title_ = title;
     detail_ = detail;
     offer_ = offer;
-    messageUntil_ = nowTicks() + (offer == Offer::RenameOrShow || offer == Offer::Undo ? kRenameTime : light == Light::Problem ? kWarningTime : kMessageTime);
+    messageUntil_ = nowTicks() + (offer == Offer::Undo ? kUndoTime : light == Light::Problem ? kWarningTime : kMessageTime);
     if (view_ == View::Message) view_ = View::Saving;  // animate from one message to the next
     setView(View::Message);
     tick();
@@ -139,6 +145,8 @@ void StatusOverlay::tick() {
         messageUntil_ = 0;
         setView(wantedView());
     }
+    // The file may have been moved away in the meantime.
+    if (view_ == View::Question && !host_.undecided()) setView(wantedView());
     if (view_ == View::Hidden && !appear_.active()) {
         destroy();
         return;
@@ -147,7 +155,7 @@ void StatusOverlay::tick() {
     const float now = view_ != View::Recording ? 0 : meter((std::max)(levels.microphone.load(), levels.system.load()));
     level_ = now > level_ ? now : level_ * 0.75f + now * 0.25f;
     reveal_.set(inside_ && (view_ == View::Recording || view_ == View::Paused) ? 1.0f : 0.0f, theme_.motion ? 200 : 1);
-    const bool awake = inside_ || view_ == View::Message || theme_.highContrast;
+    const bool awake = inside_ || view_ == View::Message || view_ == View::Question || theme_.highContrast;
     strength_.set(awake ? 1.f : kRestOpacity, theme_.motion ? 200 : 1);
     render();
     schedule();
@@ -184,10 +192,12 @@ float StatusOverlay::contentWidth(gp::Graphics& g) const {
             width = tall() ? (std::max)(width, detail) : width + 6 + detail;
         }
         if (offer_ == Offer::Undo) width += textWidth(g, L"Undo", kText, Weight::Semibold) + 12;
-        if (offer_ == Offer::Show || offer_ == Offer::RenameOrShow) width += textWidth(g, L"Show", kText, Weight::Semibold) + 12;
-        if (offer_ == Offer::RenameOrShow) width += textWidth(g, L"Rename", kText, Weight::Semibold) + 12;
+        if (offer_ == Offer::Show) width += textWidth(g, L"Show", kText, Weight::Semibold) + 12;
         return (std::min)(before + width + 12, kWindowWidth - 2 * kMargin);
     }
+    if (view_ == View::Question)
+        return before + 5 + textWidth(g, kQuestion, kText, Weight::Semibold) + 10 + textWidth(g, facts(), kText, Weight::Regular) + 14 +
+               kDiscardWidth + 6 + kSaveWidth + 8;
     if (view_ == View::Saving) return before + textWidth(g, L"Saving", kText, Weight::Semibold) + 12;
     // Fixed digits, so that the capsule does not twitch every second.
     std::wstring widest = formatClock(host_.session().duration());
@@ -224,18 +234,36 @@ void StatusOverlay::drawLight(gp::Graphics& g, const gp::RectF& box, float shown
         orb.grow = level_;
         if (host_.session().soundOnly()) orb.mark = Mark::Sound;
     } else {
-        orb.light = messageLight_;
-        orb.mark = messageLight_ == Light::Saved ? Mark::Tick : messageLight_ == Light::Problem ? Mark::Alert : Mark::Dot;
+        orb.light = view_ == View::Question ? Light::Brand : messageLight_;
+        orb.mark = view_ == View::Question ? (host_.session().soundOnly() ? Mark::Sound : Mark::Dot) : messageLight_ == Light::Saved ? Mark::Tick : messageLight_ == Light::Problem ? Mark::Alert : Mark::Dot;
     }
     drawOrb(g, box, orb);
 }
 
 void StatusOverlay::drawContent(gp::Graphics& g, const gp::RectF& pill) {
     const float shown = content_.value();
-    const float x = pill.X + kInset + kOrb + 7;
-    pauseButton_ = stopButton_ = showButton_ = renameButton_ = undoButton_ = {};
-    drawLight(g, {pill.X + kInset, pill.Y + (pill.Height - kOrb) / 2, kOrb, kOrb}, shown);
+    const float x = pill.X + kInset + (view_ == View::Question ? 5 : 0) + kOrb + 7;
+    pauseButton_ = stopButton_ = showButton_ = saveButton_ = discardButton_ = undoButton_ = {};
+    drawLight(g, {x - 7 - kOrb, pill.Y + (pill.Height - kOrb) / 2, kOrb, kOrb}, shown);
 
+    if (view_ == View::Question) {
+        // Saving is the expected answer; discarding stays in the background.
+        const float top = pill.Y + (pill.Height - 26) / 2;
+        saveButton_ = {pill.GetRight() - 8 - kSaveWidth, top, kSaveWidth, 26};
+        discardButton_ = {saveButton_.X - 6 - kDiscardWidth, top, kDiscardWidth, 26};
+        const bool contrast = theme_.highContrast, save = hot_ == Target::Save, discard = hot_ == Target::Discard;
+        fillRound(g, saveButton_, 13, fade(mix(theme_.accent, theme_.text, save && !contrast ? 0.2f : 0), shown));
+        if (contrast && save) strokeRound(g, saveButton_, 13, theme_.text, 2);
+        drawText(g, L"Save", saveButton_, kText, Weight::Semibold, fade(theme_.accentText, shown), Align::Center);
+        if (discard) fillRound(g, discardButton_, 13, theme_.cardHover);
+        drawText(g, L"Discard", discardButton_, kText, Weight::Semibold,
+                 fade(contrast ? (discard ? theme_.accentText : theme_.text) : discard ? theme_.danger : theme_.textDim, shown), Align::Center);
+        const float title = textWidth(g, kQuestion, kText, Weight::Semibold);
+        drawText(g, kQuestion, {x, pill.Y, title + 2, pill.Height}, kText, Weight::Semibold, fade(theme_.text, shown));
+        drawText(g, facts(), {x + title + 10, pill.Y, (std::max)(0.f, discardButton_.X - x - title - 10), pill.Height}, kText,
+                 Weight::Regular, fade(theme_.textDim, shown));
+        return;
+    }
     if (view_ == View::Message) {
         float right = pill.GetRight() - 12;
         const auto button = [&](gp::RectF& box, const wchar_t* label, Target target) {
@@ -248,8 +276,7 @@ void StatusOverlay::drawContent(gp::Graphics& g, const gp::RectF& pill) {
             right -= w;
         };
         if (offer_ == Offer::Undo) button(undoButton_, L"Undo", Target::Undo);
-        if (offer_ == Offer::Show || offer_ == Offer::RenameOrShow) button(showButton_, L"Show", Target::Show);
-        if (offer_ == Offer::RenameOrShow) button(renameButton_, L"Rename", Target::Rename);
+        if (offer_ == Offer::Show) button(showButton_, L"Show", Target::Show);
         if (tall()) {
             drawText(g, title_, {x, pill.Y + 6, right - x, 17}, kText, Weight::Semibold, fade(theme_.text, shown));
             drawText(g, detail_, {x, pill.Y + 22, right - x, 17}, kText, Weight::Regular, fade(theme_.textDim, shown));
@@ -300,8 +327,8 @@ void StatusOverlay::render() {
         const float width = width_.value();
         const int column = host_.settings().statusPlace % 3;
         const float x = column == 0 ? kMargin : column == 1 ? (kWindowWidth - width) / 2 : kWindowWidth - kMargin - width;
-        const float height = tall() ? kTallHeight : kHeight;
-        const float radius = tall() ? 14 : kHeight / 2;
+        const float height = pillHeight();
+        const float radius = tall() ? 14 : height / 2;
         pill_ = {x, host_.settings().statusPlace < 3 ? kMargin : kWindowHeight - kMargin - height, width, height};
 
         if (!theme_.highContrast) {
@@ -334,13 +361,22 @@ StatusOverlay::Target StatusOverlay::hit(POINT client) const {
     if (pauseButton_.Contains(p)) return Target::Pause;
     if (stopButton_.Contains(p)) return Target::Stop;
     if (showButton_.Contains(p)) return Target::Show;
-    if (renameButton_.Contains(p)) return Target::Rename;
+    if (saveButton_.Contains(p)) return Target::Save;
+    if (discardButton_.Contains(p)) return Target::Discard;
     if (undoButton_.Contains(p)) return Target::Undo;
     return pill_.Contains(p) ? Target::Body : Target::None;
 }
 
 bool StatusOverlay::tall() const {
     return view_ == View::Message && messageLight_ == Light::Problem && !detail_.empty();
+}
+
+RECT StatusOverlay::workArea() const { return monitorAt(anchor_).rcWork; }
+
+float StatusOverlay::pillHeight() const { return tall() ? kTallHeight : view_ == View::Question ? kQuestionHeight : kHeight; }
+
+std::wstring StatusOverlay::facts() const {
+    return formatClock(host_.session().duration()) + L"  \u2022  " + formatSize(host_.session().bytes());
 }
 
 RECT StatusOverlay::pillOnScreen() const {
@@ -355,12 +391,17 @@ void StatusOverlay::activate(Target target) {
         host_.togglePause();
     } else if (target == Target::Stop) {
         host_.toggleRecording();
+    } else if (target == Target::Save) {
+        host_.saveRecording();
+    } else if (target == Target::Discard) {
+        inside_ = false;
+        host_.discardRecording();  // answers with a message that offers Undo
     } else if (target == Target::Undo) {
         host_.undoDiscard();  // answers with a message of its own
-    } else if (target == Target::Show || target == Target::Rename) {
+    } else if (target == Target::Show) {
         messageUntil_ = 1;
         inside_ = false;
-        target == Target::Show ? host_.openRecordings() : host_.showRename(pillOnScreen());
+        host_.showRecording();
     }
 }
 

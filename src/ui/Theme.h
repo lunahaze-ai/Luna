@@ -10,7 +10,6 @@ struct Theme {
     bool motion = true;  // false when the user turned animation effects off
 
     gp::Color window, card, cardHover, stroke;
-    gp::Color field;                 // text input; opaque
     gp::Color track, knob;           // switches and meters
     gp::Color text, textDim;
     gp::Color accent, accentText;    // selected items

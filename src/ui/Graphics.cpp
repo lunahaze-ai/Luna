@@ -71,13 +71,6 @@ void Surface::reset() {
     size_ = {};
 }
 
-void Surface::makeOpaque(RECT area) {
-    const RECT all{0, 0, size_.cx, size_.cy};
-    IntersectRect(&area, &area, &all);
-    for (LONG y = area.top; y < area.bottom; ++y)
-        for (LONG x = area.left; x < area.right; ++x) bits_[y * size_.cx + x] |= 0xFF000000;
-}
-
 std::unique_ptr<gp::Graphics> Surface::begin() {
     std::unique_ptr<gp::Graphics> g(new gp::Graphics(view_.get()));
     g->Clear(gp::Color(0, 0, 0, 0));

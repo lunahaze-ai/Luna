@@ -42,25 +42,6 @@ void addCrescent(gp::GraphicsPath& path, float cx, float cy, float r, float cut,
 
 gp::Color lightColor(Light light) { return rgb(shadesOf(light).deep); }
 
-void drawMoon(gp::Graphics& g, gp::RectF box, Light light) {
-    const float s = box.Width;
-    const Shades shades = shadesOf(light);
-    gp::GraphicsPath moon;
-    addCrescent(moon, box.X + 0.5f * s, box.Y + 0.5f * s, 0.455f * s, 0.385f * s, 0.255f * s, -42);
-    const gp::LinearGradientBrush fill(gp::PointF(box.X, box.Y), gp::PointF(box.X + s, box.Y + s), rgb(shades.bright), rgb(shades.deep));
-    g.FillPath(&fill, &moon);
-    const gp::SolidBrush mark(rgb(shades.bright));
-    const float x = box.X + 0.7f * s;
-    const float y = box.Y + 0.32f * s;
-    if (light == Light::Paused) {
-        g.FillRectangle(&mark, x - 0.15f * s, y - 0.18f * s, 0.11f * s, 0.36f * s);
-        g.FillRectangle(&mark, x + 0.04f * s, y - 0.18f * s, 0.11f * s, 0.36f * s);
-    } else if (light == Light::Problem) {
-        g.FillRectangle(&mark, x - 0.06f * s, y - 0.24f * s, 0.12f * s, 0.29f * s);
-        g.FillRectangle(&mark, x - 0.06f * s, y + 0.11f * s, 0.12f * s, 0.12f * s);
-    }
-}
-
 void drawOrb(gp::Graphics& g, gp::RectF box, const Orb& orb) {
     const float s = box.Width;
     const float cx = box.X + s / 2;

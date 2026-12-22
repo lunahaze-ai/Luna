@@ -27,7 +27,7 @@ Theme preferences() {
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
     t.motion = animate != FALSE;
     if (t.highContrast) {
-        t.window = t.card = t.field = system(COLOR_WINDOW);
+        t.window = t.card = system(COLOR_WINDOW);
         t.cardHover = t.accent = t.danger = system(COLOR_HIGHLIGHT);
         t.accentText = system(COLOR_HIGHLIGHTTEXT);
         t.stroke = t.text = t.textDim = t.warning = t.track = t.knob = system(COLOR_WINDOWTEXT);
@@ -43,7 +43,6 @@ void setDark(Theme& t) {
     t.card = rgb(0x23252E);
     t.cardHover = rgb(0x2B2838);
     t.stroke = rgb(0xFFFFFF, 0.2f);
-    t.field = rgb(0x1A1C24);
     t.track = rgb(0x3A3C47);
     t.knob = rgb(0xB9BAC4);
     t.text = rgb(0xF4F4F7);
@@ -66,7 +65,6 @@ Theme Theme::panel() {
     t.card = rgb(0xEFEFF4);
     t.cardHover = rgb(0xEEE9FB);
     t.stroke = rgb(0x1A1530, 0.16f);
-    t.field = rgb(0xF5F5F9);
     t.track = rgb(0xD3D3DC);
     t.knob = rgb(0xFFFFFF);
     t.text = rgb(0x1B1B22);

@@ -9,7 +9,7 @@ i5-12400 (12 threads), Intel UHD 730, 16 GB, Windows 11 build 26300, two
 
 | | Target (stretch) | Measured | |
 |---|---|---|---|
-| `Luna.exe` | 2 MB (1 MB) | 362,496 bytes (0.35 MB) | met |
+| `Luna.exe` | 2 MB (1 MB) | 487,936 bytes (0.47 MB) | met |
 | Startup until the tray icon exists | 200 ms (100) | 37-116 ms | met |
 | Idle, before the first recording | 5 MB (2) | 1.4-1.9 MB; 2.1 MB after using the menu | met |
 | Idle, **after** a recording | 5 MB (2) | 8-13 MB; up to about 18 MB after 100 or more | **missed** |
@@ -105,9 +105,9 @@ noise and will probably be larger.
 | One stream 3, 8 or 20 s behind the other | complete file |
 | 3 hours of content through encoders and writer, version 1.4.1 | 10,800 of 10,800 frames, same file size and structure as Windows' own ASF sink, seeking works |
 | Floating status: cost for the recording, version 1.3 (Compact, 14 s runs, alternating) | with: 42.3 MB peak, 0.31-0.35 % CPU, 47-50 frames; without: 41.5 MB, 0.32-0.37 %, 49-50 frames |
-| Renaming, version 1.2 | by message, panel, Enter, Save button and clicking elsewhere; Esc discards; taken, invalid, reserved and Unicode names, open and missing files handled |
 | Discarding, version 1.4 | Undo keeps the file; otherwise it is in the Recycle Bin after about 9 s, or at once when Luna exits; a file open elsewhere is kept, with a message. The question for drives without a Recycle Bin was not tested |
 | Start/stop cycles, version 1.3 | 100 of 100 files saved |
+| Save or discard, version 1.7, through the real Windows save window | 21 of 21 checks: the question stays; cancelling returns to it; new name, other drive, replacing after a warning; target in use loses nothing; Undo; recording while the window is open; exit with the window open; MP3 |
 | Floating status, bar and menu, version 1.3 | Windows confirms all as excluded from capture (version 1.1 was also checked with a screenshot) |
 | Status label of version 1.0, same mechanism | present in a GDI screenshot, Windows Graphics Capture and Luna's own file with the exclusion turned off; absent from all three in the normal build |
 

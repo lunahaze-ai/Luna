@@ -19,7 +19,7 @@ state shown          VideoEncoder (WMV)                  AutoGain, mix, limiter
 |---|---|
 | `src/app` | Lifecycle, single instance, window messages, shortcuts |
 | `src/tray` | Notification area icon |
-| `src/ui` | Bar and menu (`ControlPanel`), floating status, theme, drawing, the logo (`Moon`) |
+| `src/ui` | Bar and menu (`ControlPanel`), floating status, theme, drawing, the status light (`Moon`) |
 | `src/recording` | State machine, worker thread, profiles, file naming |
 | `src/capture` | Monitor layout, desktop duplication, scaling shader, cursor |
 | `src/audio` | WASAPI capture, timeline alignment, mixing |

@@ -1,3 +1,5 @@
+<img src="docs/logo.png" width="112" alt="Luna's logo: a girl with purple hair and a red hair clip">
+
 # Luna
 
 A tiny native Windows screen recorder that lives in the system tray. It records
@@ -7,12 +9,12 @@ sound into an `.mp3` file.
 ![Luna's bar, menu and floating status](docs/preview.png)
 
 1. Download [`Luna.exe`](https://github.com/lunahaze-ai/Luna/releases/latest/download/Luna.exe)
-   and run it. It is not code-signed, so Windows may warn before the first start. A crescent moon appears next to the clock.
-2. Press **Ctrl+Alt+R** to start recording, and again to stop and save.
+   and run it. It is not code-signed, so Windows may warn before the first start. Luna's face appears next to the clock.
+2. Press **Ctrl+Alt+R** to start recording, and again to stop. Then choose **Save** or **Discard**.
 3. Press **Ctrl+Alt+P** to pause and resume.
 
-Recordings are saved to `Videos\Luna\Luna_YYYY-MM-DD_HH-mm-ss.wmv`. Click
-the moon for a small bar with the record button. Right-click it, or press the three
+Until you save them elsewhere, recordings are in `Videos\Luna\Luna_YYYY-MM-DD_HH-mm-ss.wmv`. Click
+the icon for a small bar with the record button. Right-click it, or press the three
 dots in the bar, for the menu: what to record, quality, recordings, settings and exit. Luna
 needs no installation, no administrator rights and no network connection.
 
@@ -26,7 +28,7 @@ needs no installation, no administrator rights and no network connection.
 
 Choose **Record**, then **Sound only** in the menu. Luna then records the microphone and
 the computer's sound without the screen, and a small wave replaces the red dot in the bar
-and the capsule. Everything else stays the same: shortcuts, pausing, naming, discarding.
+and the capsule. Everything else stays the same: shortcuts, pausing, saving, discarding.
 Luna remembers the choice until you pick a screen again.
 
 The result is an `.mp3` file, mono, which practically every phone, computer and
@@ -38,24 +40,32 @@ transcription service can open.
 | **Compact** (default) | 64 kbps | 28 MB |
 | Clear | 96 kbps | 41 MB |
 
-## Naming a recording
+## Save or discard
 
-When a recording is saved, choose **Rename** in the message, type a name and press
-Enter. Later, **Rename** in the menu does the same for the last recording until
-Luna is closed. Characters Windows does not allow are replaced or left out, and
-another file is never overwritten. Clicking elsewhere keeps what you typed; Esc
-leaves the name as it was.
+When you stop, Luna asks whether to keep the recording. The question stays until you
+answer it.
 
-**Discard**, next to Save, removes the recording. **Undo** is offered for eight
-seconds (longer while you point at the message); after that the file moves to the
-Recycle Bin. If the drive has no Recycle Bin, Windows asks before deleting it.
+- **Save** always opens Windows' save window, where you choose the folder and the name.
+  It starts in the folder you used last and asks before replacing a file. Cancelling
+  leads back to the question.
+- **Discard** removes the recording. **Undo** is offered for eight seconds (longer while
+  you point at the message); after that the file moves to the Recycle Bin. If the drive
+  has no Recycle Bin, Windows asks before deleting it.
+
+Both are also in Luna's menu, for the keyboard and screen readers. **Show** in the message
+after saving opens the folder with the file selected.
+
+Nothing is lost if you do not answer: from the moment you stop, the recording is a complete
+file in the default folder (see the settings). It stays there if you start the next recording,
+exit Luna or shut down.
 
 ## Is it recording?
 
 While Luna records, a small capsule at the edge of the recorded screen shows a red
 dot and the time. Its rim glows with the sound being recorded. Two amber bars mean
-paused. The moon next to the clock changes colour too: lavender when ready, coral
-while recording, amber when paused, blue while saving, orange after a problem.
+paused. In the icon next to the clock, Luna's hair clip is the status light: small and red
+as in the logo when ready, a large red light while recording, amber with two bars when
+paused, blue with an arrow while saving, orange with an exclamation mark after a problem.
 
 - Point at the capsule to pause or stop.
 - Drag it to any corner, or to the middle of the top or bottom edge.
@@ -68,7 +78,7 @@ out of recordings, screenshots and screen sharing. This needs Windows 10 version
 2004 or later. Older versions cannot hide windows, so there the capsule stays away
 and messages appear as Windows notifications.
 
-The moon next to the clock and its tooltip belong to the taskbar and do appear in a
+The icon next to the clock and its tooltip belong to the taskbar and do appear in a
 full-screen share.
 
 ## Good to know
@@ -106,9 +116,9 @@ cmake --preset release
 cmake --build --preset release         # dist\Luna.exe
 ```
 
-Debug symbols (`Luna.pdb`) stay in the build folder. The icons are drawn
-by the same code as the interface (`src/ui/Moon.cpp`);
-`scripts\build.ps1 -Icons` redraws them.
+Debug symbols (`Luna.pdb`) stay in the build folder. The icons
+are made from `resources/logo.png` by `tools/MakeIcons.cpp`; `scripts\build.ps1 -Icons`
+redraws them. Sizes below 40 pixels are drawn separately to stay clear.
 
 ## Testing
 
@@ -117,7 +127,7 @@ copy of `Luna.exe` in its own folder, with a `Luna.ini` whose `OutputDirectory`
 points to a scratch folder. These tests record your actual screen and microphone.
 
 ```powershell
-LunaTest unit                                  # layout, bitrate, audio timeline and file writing
+LunaTest unit [D:\other\drive\]               # layout, bitrate, audio timeline and file writing
 LunaTest audio                                 # levels of every microphone; stores nothing
 LunaTest record C:\t\Luna.exe C:\t\rec 60 2    # 60 s with 2 pauses: RAM, CPU, file checks
 LunaTest robust C:\t\Luna.exe C:\t             # crash, shutdown, sleep, bad folder, key mashing
