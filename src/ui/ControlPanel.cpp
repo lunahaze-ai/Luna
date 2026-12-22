@@ -62,9 +62,9 @@ struct QualityText {
 
 // Sizes are the measured range from a still screen to mixed use (docs/PERFORMANCE.md).
 constexpr QualityText kQualityText[] = {
-    {L"for mostly still screens", L"540p \u00B7 3 fps", L"Smallest \u00B7 10\u201335 MB per hour"},
-    {L"for meetings and tutorials", L"720p \u00B7 5 fps", L"Balanced \u00B7 15\u201360 MB per hour"},
-    {L"for small text", L"1080p \u00B7 10 fps", L"Sharpest \u00B7 25\u2013120 MB per hour"},
+    {L"for mostly still screens", L"540p \u00B7 10 fps", L"Smallest \u00B7 10\u201355 MB per hour"},
+    {L"for meetings and tutorials", L"720p \u00B7 20 fps", L"Balanced \u00B7 15\u2013135 MB per hour"},
+    {L"for smooth motion and small text", L"1080p \u00B7 30 fps", L"Smoothest \u00B7 25\u2013400 MB per hour"},
 };
 
 bool isActive(State s) { return s != State::Idle; }

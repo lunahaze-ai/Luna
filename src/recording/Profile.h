@@ -15,9 +15,9 @@ struct Profile {
 
 inline const Profile& profileFor(Quality quality) {
     static constexpr Profile kProfiles[] = {
-        {L"Extreme", {960, 540}, 3, 40'000, 20'000},
-        {L"Compact", {1280, 720}, 5, 80'000, 32'000},
-        {L"Clear", {1920, 1080}, 10, 150'000, 48'000},
+        {L"Extreme", {960, 540}, 10, 60'000, 20'000},
+        {L"Compact", {1280, 720}, 20, 160'000, 32'000},
+        {L"Clear", {1920, 1080}, 30, 400'000, 48'000},
     };
     return kProfiles[static_cast<int>(quality)];
 }

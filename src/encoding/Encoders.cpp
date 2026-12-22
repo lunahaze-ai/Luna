@@ -12,6 +12,10 @@ namespace {
 constexpr LONG kKeyFrameIntervalMs = 60'000;
 // Lowest setting at which small text stays clean (see docs/ENCODING.md).
 constexpr LONG kQuality = 85;
+// During lasting motion: a third of the size, and text can still be read.
+constexpr LONG kSoftQuality = 40;
+// Fastest search: 40 % less CPU for 2-6 % larger files.
+constexpr LONG kComplexity = 0;
 // FORMAT_VideoInfo from uuids.h, repeated to avoid pulling in DirectShow.
 constexpr GUID kFormatVideoInfo = {0x05589f80, 0xc356, 0x11ce, {0xbf, 0x01, 0x00, 0xaa, 0x00, 0x55, 0x59, 0x5a}};
 
@@ -97,7 +101,8 @@ HRESULT MftEncoder::drain() {
     return mft_->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
 }
 
-HRESULT VideoEncoder::open(const VideoFormat& f) {
+HRESULT VideoEncoder::open(const VideoFormat& format, bool soft) {
+    const VideoFormat f = format_ = format;
     LUNA_CHECK(CoCreateInstance(__uuidof(CWMVXEncMediaObject), nullptr, CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(&mft_)));
 
@@ -105,7 +110,8 @@ HRESULT VideoEncoder::open(const VideoFormat& f) {
     ComPtr<IPropertyStore> props;
     LUNA_CHECK(mft_.As(&props));
     LUNA_CHECK(setFlag(props.Get(), MFPKEY_VBRENABLED, true));
-    LUNA_CHECK(setProperty(props.Get(), MFPKEY_VBRQUALITY, kQuality));
+    LUNA_CHECK(setProperty(props.Get(), MFPKEY_VBRQUALITY, soft ? kSoftQuality : kQuality));
+    LUNA_CHECK(setProperty(props.Get(), MFPKEY_COMPLEXITYEX, kComplexity));
     LUNA_CHECK(setProperty(props.Get(), MFPKEY_KEYDIST, kKeyFrameIntervalMs));
 
     ComPtr<IMFMediaType> input;

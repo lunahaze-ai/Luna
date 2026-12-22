@@ -16,8 +16,8 @@ same content on the development machine:
 | WVC1 (VC-1) | about 43 MB | Rejected for the same memory reason. |
 | **WMV1** | **about 22 MB** | Used. Lowest memory, about 7-10 ms CPU per 720p frame, and enough quality at the settings below. |
 
-The price of WMV1 is weaker compression of motion. That trade was made because
-picture smoothness is Luna's lowest priority, while memory has a hard limit.
+The price of WMV1 is weaker compression of motion. `MFPKEY_COMPLEXITYEX` is 0, its
+fastest setting: 40 % less CPU for 2-6 % larger files at the same picture quality.
 
 ## Rate control: constant quality plus `BitrateGovernor`
 
@@ -28,8 +28,13 @@ controls the *number* of frames:
 - Unchanged pictures are skipped, except for one tiny frame per second.
 - `BitrateGovernor` saves up unused bits (at most 5 minutes' worth). Page flips
   spend from that reserve and stay instant.
-- When the reserve runs low, the frame rate drops, to no less than one frame per
-  3 seconds. Text stays sharp; motion becomes a slide show.
+- When most of the reserve is spent and motion goes on, `DetailPolicy` switches from
+  quality 85 to 40. Moving text can still be read, and frames are about a third of
+  the size. Half a second after the screen settles, pictures are sharp again. The
+  encoder cannot change its quality while running, so it is restarted, which takes
+  about 10 ms. WMV1 frames carry all their parameters, so players do not notice.
+- If that is not enough, the frame rate drops, but not below 8 frames per second.
+  Up to version 1.4 it could drop to one frame per 3 seconds, which looked frozen.
 
 The profile's bitrate is therefore a long-term goal, not a cap. Non-stop
 full-screen motion exceeds it (see [PERFORMANCE.md](PERFORMANCE.md)).

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include "Scenes.h"
 #include "encoding/BitrateGovernor.h"
+#include "encoding/DetailPolicy.h"
 #include "encoding/Encoders.h"
 #include "encoding/KeyFramePolicy.h"
 #include "encoding/RecordingWriter.h"
@@ -75,18 +76,18 @@ int main(int argc, char** argv) {
     const double mem0 = privateMB();
     VideoEncoder ve; AudioEncoder ae; RecordingWriter w;
     MUST(ve.open(f)); MUST(ae.open(profile.audioBitrate)); MUST(w.open(path, ve.outputType(), ae.outputType()));
-    BitrateGovernor governor(f.bitrate, f.fps); KeyFramePolicy keyFrames; Ticks allowed = 0; double maxGap = 0, encodeCpu = 0, peak = 0, last = -10; uint64_t vb = 0, ab = 0; int submitted = 0, packets = 0, keys = 0; int64_t audioPos = 0; double phase = 0;
+    BitrateGovernor governor(f.bitrate, f.fps); DetailPolicy detail(f.bitrate, f.fps); int switches = 0, softFrames = 0; Ticks mediaNow = 0; KeyFramePolicy keyFrames; Ticks allowed = 0; double maxGap = 0, encodeCpu = 0, peak = 0, last = -10; uint64_t vb = 0, ab = 0; int submitted = 0, packets = 0, keys = 0; int64_t audioPos = 0; double phase = 0;
     auto pull = [&](MftEncoder& e, bool video) -> HRESULT {
         for (;;) { ComPtr<IMFSample> p; const HRESULT hr = e.next(&p); if (hr != S_OK) return hr;
             DWORD n = 0; p->GetTotalLength(&n); UINT32 k = 0; p->GetUINT32(MFSampleExtension_CleanPoint, &k);
-            if (video) vb += n, ++packets, keys += k, keyFrames.onFrame(n, k != 0); else ab += n;
+            if (video) vb += n, ++packets, keys += k, keyFrames.onFrame(n, k != 0), detail.onFrame(mediaNow, n, k != 0); else ab += n;
             LUNA_CHECK(video ? w.writeVideo(p.Get()) : w.writeAudio(p.Get())); } };
     for (int i = 0; i < seconds * int(f.fps); ++i) {
         const double t = double(i) / f.fps;
         scenes.draw(scene, t);
         const bool ready = Ticks(t * 1e7) >= allowed - 10;
         const bool changed = memcmp(previous, scenes.px, Scenes::W * Scenes::H * 4) != 0;
-        if (ready && (changed || t - last >= 1 - 1e-6)) {
+        if (ready && (changed || t - last >= 1 - 1e-6 || (detail.soft() && detail.shouldSwitch(Ticks(t * 1e7), 0)))) {
             memcpy(previous, scenes.px, Scenes::W * Scenes::H * 4);
             if (changed) boxScale(scenes.px, Scenes::W, Scenes::H, frame, f.width, f.height);
             ComPtr<IMFSample> s; ComPtr<IMFMediaBuffer> b; BYTE* p;
@@ -94,7 +95,7 @@ int main(int argc, char** argv) {
             toI420(frame, p, f.width, f.height);
             b->Unlock(); b->SetCurrentLength(DWORD(bytes * 3 / 8)); MUST(MFCreateSample(&s)); s->AddBuffer(b.Get());
             s->SetSampleTime(Ticks(t * 1e7)); s->SetSampleDuration(kTicksPerSecond / f.fps);
-            const uint64_t vb0 = vb; const double c0 = cpuSeconds(); if (keyFrames.shouldRefresh(!changed)) MUST(ve.requestKeyFrame()); MUST(ve.submit(s.Get())); MUST(pull(ve, true)); allowed = governor.onFrame(Ticks(t * 1e7), uint32_t(vb - vb0)); if (last >= 0) maxGap = (std::max)(maxGap, t - last); encodeCpu += cpuSeconds() - c0; last = t; ++submitted;
+            const uint64_t vb0 = vb; const double c0 = cpuSeconds(); mediaNow = Ticks(t * 1e7); if (detail.shouldSwitch(mediaNow, governor.pressure())) { detail.onSwitch(); ++switches; MUST(ve.setSoft(detail.soft())); } else if (!detail.soft() && keyFrames.shouldRefresh(!changed)) MUST(ve.requestKeyFrame()); softFrames += detail.soft(); MUST(ve.submit(s.Get())); MUST(pull(ve, true)); allowed = governor.onFrame(Ticks(t * 1e7), uint32_t(vb - vb0)); if (last >= 0) maxGap = (std::max)(maxGap, t - last); encodeCpu += cpuSeconds() - c0; last = t; ++submitted;
         }
         const int64_t until = int64_t((t + 1.0 / f.fps) * AudioEncoder::kSampleRate); const DWORD n = DWORD(until - audioPos);
         ComPtr<IMFSample> s; ComPtr<IMFMediaBuffer> b; BYTE* p; MUST(MFCreateMemoryBuffer(n * 2, &b)); b->Lock(&p, nullptr, nullptr);
@@ -120,7 +121,7 @@ int main(int argc, char** argv) {
     if (lastSample) { ComPtr<IMFMediaBuffer> b; lastSample->ConvertToContiguousBuffer(&b); BYTE* p; b->Lock(&p, nullptr, nullptr); double e = 0; const bool up = int(stride) < 0;
         for (UINT32 y = 0; y < f.height; ++y) for (UINT32 x = 0; x < f.width; ++x) for (int c = 0; c < 3; ++c) { const int q = p[(size_t(up ? f.height - 1 - y : y) * f.width + x) * 4 + c] - frame[(size_t(y) * f.width + x) * 4 + c]; e += q * q; }
         psnr = 10 * log10(255.0 * 255 / (e / (f.width * f.height * 3.0) + 1e-9)); if (argc > 5) saveBmp(argv[5], p, f.width, f.height, !up); b->Unlock(); }
-    printf("%-9s %s %ux%u@%u %3ukbps | size %5.1f MB/h video %6.1f audio %4.1f mux %4.1f kbps | gap %.1fs in %d out %d dec %d keys %d | psnr %4.1f | dur %.2f last %.2f | cpu %.2f%% (%.1f ms/f) mem +%.1f MB\n", argv[2], argv[3], f.width, f.height, f.fps, f.bitrate / 1000,
+    printf("[%d switches, %d soft] ", switches, softFrames); printf("%-9s %s %ux%u@%u %3ukbps | size %5.1f MB/h video %6.1f audio %4.1f mux %4.1f kbps | gap %.1fs in %d out %d dec %d keys %d | psnr %4.1f | dur %.2f last %.2f | cpu %.2f%% (%.1f ms/f) mem +%.1f MB\n", argv[2], argv[3], f.width, f.height, f.fps, f.bitrate / 1000,
            size / 1048576 * 3600 / seconds, vb * 8 / 1000.0 / seconds, ab * 8 / 1000.0 / seconds, (size - vb - ab) * 8 / 1000 / seconds, maxGap, submitted, packets, decoded, keys, psnr, d.uhVal.QuadPart / 1e7, lastTime / 1e7, encodeCpu / seconds * 100 / 12, encodeCpu * 1000 / (std::max)(1, submitted), peak - mem0);
     return 0;
 }

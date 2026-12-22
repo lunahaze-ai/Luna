@@ -9,7 +9,7 @@ i5-12400 (12 threads), Intel UHD 730, 16 GB, Windows 11 build 26300, two
 
 | | Target (stretch) | Measured | |
 |---|---|---|---|
-| `Luna.exe` | 2 MB (1 MB) | 357,888 bytes (0.34 MB) | met |
+| `Luna.exe` | 2 MB (1 MB) | 358,912 bytes (0.34 MB) | met |
 | Startup until the tray icon exists | 200 ms (100) | 37-116 ms | met |
 | Idle, before the first recording | 5 MB (2) | 1.4-1.9 MB; 2.1 MB after using the menu | met |
 | Idle, **after** a recording | 5 MB (2) | 8-13 MB; up to about 18 MB after 100 or more | **missed** |
@@ -18,7 +18,7 @@ i5-12400 (12 threads), Intel UHD 730, 16 GB, Windows 11 build 26300, two
 | Recording memory, Extreme | 50 MB (30) | 31 MB peak | met |
 | Recording memory, Compact | 50 MB (30) | 41-42 MB peak; 45 MB for two monitors at 1920 x 540 (Clear) | met |
 | Recording memory, Clear at 1080p | 50 MB (30) | **72 MB** peak | **missed** |
-| Recording CPU, share of the machine | 3 % (1 %) | Extreme 0.2 %, Compact 0.1-0.4 %, Clear 1.6 % average | met |
+| Recording CPU, share of the machine | 3 % (1 %) | Compact up to 0.9 %; Clear about 3.4 % during constant motion | **missed by Clear in constant motion** |
 | Compact, low-motion screen | 50 MB/h (30) | 17-34 MB/h | met |
 
 **Memory after a recording.** About 6 MB is held by the graphics driver, which
@@ -29,7 +29,18 @@ Luna returns it to 1.4 MB.
 **Clear.** The Windows encoder itself needs about 50 MB at 1080p. Compact stays
 below the limit.
 
-## Live recordings (20 s each, synthetic content on a 1080p monitor)
+## Smoothness, version 1.5 (11 s live, moving 640 x 360 window)
+
+| Profile | Frames per second, 1.4.1 | 1.5 | Largest gap | CPU average, 1.4.1 | 1.5 | Peak private WS |
+|---|---|---|---|---|---|---|
+| Compact | 5.1 | 20.1 | 0.05 s | 0.46 % | 0.85 % | 41.9 MB |
+| Clear | 10.0 | 26.2 | 0.07 s | 1.51 % | **3.35 %** | 73.1 MB |
+
+Continuous scrolling on Clear: 18 frames in 40 s before, 17 per second now. Clear
+exceeds the 3 % CPU target while large parts of the screen move without pause. Sound
+and picture are 14 ms apart on average (-9 to 38 ms, 6 pairs, one pause).
+
+## Live recordings, version 1.0 (20 s each, synthetic content on a 1080p monitor)
 
 | Profile, content | Peak private WS | CPU average / peak |
 |---|---|---|
@@ -53,15 +64,15 @@ again. Audio is included.
 
 | Content | Extreme | Compact | Clear |
 |---|---|---|---|
-| Static screen | 11 | 17 | 27 |
-| Slides (new one every 25 s) | 12 | 19 | 32 |
-| Typing | 14 | 25 | 44 |
-| Code (new page every 30 s) | 19 | 31 | 56 |
-| Document (new page every 45 s) | 20 | 34 | 63 |
-| Full-screen talking head | 18 | 35 | 96 |
-| Meeting | 23 | 43 | 122 |
-| Mixed | 35 | 61 | 113 |
-| Non-stop full-screen scrolling | 91 | 148 | 344 |
+| Static screen | 11 | 17 | 28 |
+| Slides (new one every 25 s) | 13 | 19 | 32 |
+| Typing | 15 | 25 | 44 |
+| Code (new page every 30 s) | 19 | 29 | 56 |
+| Document (new page every 45 s) | 21 | 32 | 63 |
+| Full-screen talking head | 35 | 87 | 239 |
+| Meeting | 50 | 110 | 308 |
+| Mixed | 54 | 134 | 386 |
+| Non-stop full-screen scrolling | 226 | 536 | 2,097 |
 
 The talking head and meeting are drawn animations. Real camera pictures contain
 noise and will probably be larger.

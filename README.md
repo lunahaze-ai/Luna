@@ -17,9 +17,9 @@ needs no installation, no administrator rights and no network connection.
 
 | Quality | Picture up to | Frames/s up to | Video target | Audio | Good for |
 |---|---|---|---|---|---|
-| Extreme | 960 x 540 | 3 | 40 kbps | 20 kbps | mostly static content |
-| **Compact** (default) | 1280 x 720 | 5 | 80 kbps | 32 kbps | meetings, interviews, tutorials |
-| Clear | 1920 x 1080 | 10 | 150 kbps | 48 kbps | small text |
+| Extreme | 960 x 540 | 10 | 60 kbps | 20 kbps | mostly static content |
+| **Compact** (default) | 1280 x 720 | 20 | 160 kbps | 32 kbps | meetings, interviews, tutorials |
+| Clear | 1920 x 1080 | 30 | 400 kbps | 48 kbps | smooth motion, small text |
 
 ## Naming a recording
 

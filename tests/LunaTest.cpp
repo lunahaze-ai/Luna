@@ -26,6 +26,7 @@
 #include "audio/AudioSource.h"
 #include "capture/Displays.h"
 #include "encoding/BitrateGovernor.h"
+#include "encoding/DetailPolicy.h"
 #include "encoding/Encoders.h"
 #include "encoding/KeyFramePolicy.h"
 #include "encoding/RecordingWriter.h"
@@ -76,9 +77,18 @@ static void testGovernor() {
     };
     double gap;
     EXPECT(simulate(500, 3600, &gap) < 21'000 && gap < 0.21);    // cheap content: full frame rate
-    EXPECT(simulate(8'000, 3600, &gap) < 84'000 && gap < 1.2);   // costly content: settles at the target
-    EXPECT(simulate(100'000, 3600, &gap) < 285'000 && gap < 3.1);  // extreme content: bounded frame gap
+    EXPECT(simulate(1'700, 3600, &gap) < 84'000 && gap < 0.21);  // costly content: settles at the target
+    EXPECT(simulate(100'000, 3600, &gap) > 0 && gap < 0.21);     // extreme content: the video never stands still
     BitrateGovernor g(80'000, 5); EXPECT(g.onFrame(0, 100'000) == kTicksPerSecond / 5);  // a page flip costs nothing
+}
+static void testDetail() {
+    const Ticks frame = kTicksPerSecond / 20; Ticks t = 0; DetailPolicy d(160'000, 20);  // 1000 bytes per frame can be sustained
+    for (int i = 0; i < 100; ++i) { d.onFrame(t += frame, 50'000, false); EXPECT(!d.shouldSwitch(t, 0.2)); }  // plenty saved: stays sharp
+    EXPECT(d.shouldSwitch(t, 0.8)); d.onSwitch(); EXPECT(d.soft());
+    for (int i = 0; i < 100; ++i) { d.onFrame(t += frame, 9'000, false); EXPECT(!d.shouldSwitch(t, 0)); }  // still moving
+    for (int i = 0; i < 9; ++i) { d.onFrame(t += frame, 200, false); EXPECT(!d.shouldSwitch(t, 1)); }
+    d.onFrame(t += 2 * frame, 200, false); EXPECT(d.shouldSwitch(t, 1)); d.onSwitch(); EXPECT(!d.soft());  // settled for half a second
+    d.onFrame(t += frame, 90'000, true); d.onFrame(t += frame, 50'000, false); d.onFrame(t += frame, 200, false); EXPECT(!d.shouldSwitch(t, 1));  // a page flip is not motion
 }
 static void testTimeline() {
     // A device clock 300 ppm fast with 3 ms timestamp jitter must not drift away.
@@ -223,7 +233,7 @@ static int show(const char* name, double seconds, int x, int y, int w, int h) {
     for (double t; (t = (nowTicks() - start) / 1e7) < seconds;) {
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
         if (isSync) { const int beat = int(t / 3); const bool on = t - beat * 3 < 0.5 && beat > 0; if (on != flash || !drawn) { flash = on; drawn = true; RECT r{0, 0, w, h}; if (on && beat != lastBeat) { lastBeat = beat; if (hdr.dwFlags) waveOutUnprepareHeader(out, &hdr, sizeof hdr); beep(out, pcm, hdr); } FillRect(dc, &r, HBRUSH(GetStockObject(on ? WHITE_BRUSH : BLACK_BRUSH))); GdiFlush(); } Sleep(5); }
-        else { s.draw(scene, t); StretchBlt(dc, 0, 0, w, h, s.dc, 0, 0, Scenes::W, Scenes::H, SRCCOPY); GdiFlush(); Sleep(80); }
+        else { s.draw(scene, t); StretchBlt(dc, 0, 0, w, h, s.dc, 0, 0, Scenes::W, Scenes::H, SRCCOPY); GdiFlush(); Sleep(5); }
     }
     if (out) { waveOutReset(out); waveOutClose(out); } DestroyWindow(window); return 0;
 }
@@ -318,7 +328,7 @@ static void audio() {
 int wmain(int argc, wchar_t** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); CoInitializeEx(nullptr, COINIT_MULTITHREADED); MFStartup(MF_VERSION); timeBeginPeriod(1);
     const std::wstring mode = argc > 1 ? argv[1] : L""; char text[512] = ""; if (argc > 2) WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, text, 512, nullptr, nullptr);
-    if (mode == L"unit") { testLayout(); testKeyFrames(); testGovernor(); testTimeline(); testFingerprint(); testRename(); for (int lag : {0, 8, -8}) testWriter(lag); }
+    if (mode == L"unit") { testLayout(); testKeyFrames(); testGovernor(); testDetail(); testTimeline(); testFingerprint(); testRename(); for (int lag : {0, 8, -8}) testWriter(lag); }
     else if (mode == L"verify" && argc > 2) { char dump[512] = ""; if (argc > 4) WideCharToMultiByte(CP_UTF8, 0, argv[3], -1, dump, 512, nullptr, nullptr); verify(argv[2], 0, *dump ? dump : nullptr, argc > 4 ? _wtof(argv[4]) : 0); }
     else if (mode == L"audio") audio();
     else if (mode == L"sync" && argc > 2) sync(argv[2]);

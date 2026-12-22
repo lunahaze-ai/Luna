@@ -8,6 +8,7 @@
 #include "audio/AudioRecorder.h"
 #include "capture/ScreenCapture.h"
 #include "encoding/BitrateGovernor.h"
+#include "encoding/DetailPolicy.h"
 #include "encoding/Encoders.h"
 #include "encoding/KeyFramePolicy.h"
 #include "recording/Fingerprint.h"
@@ -45,6 +46,7 @@ public:
         : s_(session),
           profile_(profileFor(session.request_.quality)),
           governor_(profile_.videoBitrate, profile_.fps),
+          detail_(profile_.videoBitrate, profile_.fps),
           audio_(session.notify_, session.audioMessage_, session.levels_) {}
 
     void run() {
@@ -66,6 +68,11 @@ public:
 private:
     HRESULT open() {
         LUNA_CHECK(mf_.hr);
+        // Ordinary waits end on a 15 ms grid, too coarse for even motion. Windows 10
+        // before 1803 has only those.
+        timer_.reset(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS));
+        if (!timer_) timer_.reset(CreateWaitableTimerW(nullptr, FALSE, nullptr));
+        if (!timer_) return HRESULT_FROM_WIN32(GetLastError());
         diagnostics::memory(L"mf");
         LUNA_CHECK(file_.create(s_.request_.folder));
         if (freeSpace(s_.request_.folder) < kMinimumFreeToStart) return HRESULT_FROM_WIN32(ERROR_DISK_FULL);
@@ -142,8 +149,19 @@ private:
                 }
             }
             const Ticks wait = nextFrame_ - mediaTime(nowTicks());
-            if (wait > 0) WaitForSingleObject(s_.wake_.get(), static_cast<DWORD>(wait / kTicksPerMs) + 1);
+            if (wait > 0) {
+                LARGE_INTEGER due;
+                due.QuadPart = -wait;  // relative
+                SetWaitableTimer(timer_.get(), &due, 0, nullptr, nullptr, FALSE);
+                const HANDLE events[] = {s_.wake_.get(), timer_.get()};
+                WaitForMultipleObjects(2, events, FALSE, static_cast<DWORD>(wait / kTicksPerMs) + 100);
+            }
         }
+    }
+
+    // Frames keep to an even rhythm: a late wake-up does not delay the ones after it.
+    Ticks slot(Ticks now) const {
+        return now >= nextFrame_ && now - nextFrame_ < kTicksPerSecond / profile_.fps ? nextFrame_ : now;
     }
 
     HRESULT captureFrame(Ticks now) {
@@ -158,8 +176,9 @@ private:
             frameBuffer_->Unlock();
             changed = std::exchange(picture_, picture) != picture;
         }
-        if (changed || now - lastFrame_ >= kHeartbeat) return encodeFrame(now, !changed);
-        nextFrame_ = now + kTicksPerSecond / profile_.fps;
+        const bool sharpen = detail_.soft() && detail_.shouldSwitch(now, 0);
+        if (changed || sharpen || now - lastFrame_ >= kHeartbeat) return encodeFrame(now, !changed);
+        nextFrame_ = slot(now) + kTicksPerSecond / profile_.fps;
         return S_OK;
     }
 
@@ -175,12 +194,17 @@ private:
     }
 
     HRESULT encodeFrame(Ticks now, bool settled = false) {
-        if (keyFrames_.shouldRefresh(settled)) LUNA_CHECK(video_.requestKeyFrame());
+        if (detail_.shouldSwitch(now, governor_.pressure())) {
+            detail_.onSwitch();
+            LUNA_CHECK(video_.setSoft(detail_.soft()));
+        } else if (!detail_.soft() && keyFrames_.shouldRefresh(settled)) {
+            LUNA_CHECK(video_.requestKeyFrame());
+        }
         LUNA_CHECK(frame_->SetSampleTime(now));
         LUNA_CHECK(frame_->SetSampleDuration(kTicksPerSecond / profile_.fps));
         LUNA_CHECK(video_.submit(frame_.Get()));
         LUNA_CHECK(writeVideoPackets());
-        nextFrame_ = governor_.onFrame(now, std::exchange(frameBytes_, 0));
+        nextFrame_ = governor_.onFrame(slot(now), std::exchange(frameBytes_, 0));
         lastFrame_ = now;
         if (++frames_ <= 2 || frames_ == 30) diagnostics::memory(L"frames");
         s_.bytes_ = writer_.bytesWritten();
@@ -195,7 +219,11 @@ private:
             DWORD length = 0;
             packet->GetTotalLength(&length);
             frameBytes_ += length;
-            keyFrames_.onFrame(length, MFGetAttributeUINT32(packet.Get(), MFSampleExtension_CleanPoint, FALSE) != 0);
+            const bool key = MFGetAttributeUINT32(packet.Get(), MFSampleExtension_CleanPoint, FALSE) != 0;
+            LONGLONG time = 0;
+            packet->GetSampleTime(&time);
+            keyFrames_.onFrame(length, key);
+            detail_.onFrame(time, length, key);
             LUNA_CHECK(writer_.writeVideo(packet.Get()));
         }
     }
@@ -225,6 +253,8 @@ private:
     MediaFoundation mf_;
     RecordingFile file_;
     BitrateGovernor governor_;
+    DetailPolicy detail_;
+    UniqueHandle timer_;
     KeyFramePolicy keyFrames_;
     uint64_t picture_ = 0;  // fingerprint of the current picture
     ScreenCapture screen_;

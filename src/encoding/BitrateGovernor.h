@@ -6,8 +6,9 @@
 namespace luna {
 
 // Keeps the long-term video bitrate near its target by deciding when the next
-// frame may be encoded. Frames always have full quality, so text stays readable;
-// expensive motion simply lowers the frame rate once the saved budget runs out.
+// frame may be encoded. Expensive motion lowers the frame rate once the saved budget
+// runs out, but never so far that the video seems to stand still. DetailPolicy uses
+// the same budget to make pictures softer first.
 class BitrateGovernor {
 public:
     BitrateGovernor(uint32_t bitsPerSecond, uint32_t maxFps)
@@ -21,13 +22,14 @@ public:
         budget_ = (std::min)(budget_, rate_ * kMaxSavedSeconds) - bytes;
         budget_ = (std::max)(budget_, 0.0);
         last_ = now;
-        // 0 while a comfortable reserve remains, 1 when it is exhausted.
-        const double pressure = 1.0 - (std::min)(1.0, budget_ / (rate_ * kReserveSeconds));
-        const auto payback = static_cast<Ticks>(pressure * bytes / rate_ * kTicksPerSecond);
+        const auto payback = static_cast<Ticks>(pressure() * bytes / rate_ * kTicksPerSecond);
         return now + std::clamp(payback, minInterval_, kMaxInterval);
     }
 
-    static constexpr Ticks kMaxInterval = 3 * kTicksPerSecond;
+    // 0 while a comfortable reserve remains, 1 when it is exhausted.
+    double pressure() const { return 1.0 - (std::min)(1.0, budget_ / (rate_ * kReserveSeconds)); }
+
+    static constexpr Ticks kMaxInterval = kTicksPerSecond / 8;
 
 private:
     static constexpr double kInitialSeconds = 120;

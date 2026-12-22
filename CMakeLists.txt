@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Luna VERSION 1.4.1 LANGUAGES CXX RC)
+project(Luna VERSION 1.5.0 LANGUAGES CXX RC)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Luna needs MSVC targeting x64.")

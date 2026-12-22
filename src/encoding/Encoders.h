@@ -40,8 +40,14 @@ private:
 // Windows Media Video at constant quality, I420 (planar YUV 4:2:0) input.
 class VideoEncoder : public MftEncoder {
 public:
-    HRESULT open(const VideoFormat& format);
+    HRESULT open(const VideoFormat& format, bool soft = false);
+    // Continues with softer or sharp pictures. Restarts the encoder, which takes
+    // about 10 ms; the next frame becomes a key frame.
+    HRESULT setSoft(bool soft) { return open(format_, soft); }
     HRESULT requestKeyFrame();  // the next submitted frame becomes one
+
+private:
+    VideoFormat format_;
 };
 
 class AudioEncoder : public MftEncoder {
