@@ -9,7 +9,7 @@ i5-12400 (12 threads), Intel UHD 730, 16 GB, Windows 11 build 26300, two
 
 | | Target (stretch) | Measured | |
 |---|---|---|---|
-| `Luna.exe` | 2 MB (1 MB) | 487,936 bytes (0.47 MB) | met |
+| `Luna.exe` | 2 MB (1 MB) | 573,440 bytes (0.55 MB) | met |
 | Startup until the tray icon exists | 200 ms (100) | 37-116 ms | met |
 | Idle, before the first recording | 5 MB (2) | 1.4-1.9 MB; 2.1 MB after using the menu | met |
 | Idle, **after** a recording | 5 MB (2) | 8-13 MB; up to about 18 MB after 100 or more | **missed** |

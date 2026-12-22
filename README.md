@@ -1,4 +1,4 @@
-<img src="docs/logo.png" width="112" alt="Luna's logo: a girl with purple hair and a red hair clip">
+<img src="docs/logo.png" width="112" alt="Luna's logo: a masked face with a winged purple helmet and a golden crescent moon">
 
 # Luna
 
@@ -9,7 +9,7 @@ sound into an `.mp3` file.
 ![Luna's bar, menu and floating status](docs/preview.png)
 
 1. Download [`Luna.exe`](https://github.com/lunahaze-ai/Luna/releases/latest/download/Luna.exe)
-   and run it. It is not code-signed, so Windows may warn before the first start. Luna's face appears next to the clock.
+   and run it. It is not code-signed, so Windows may warn before the first start. Luna's logo appears next to the clock.
 2. Press **Ctrl+Alt+R** to start recording, and again to stop. Then choose **Save** or **Discard**.
 3. Press **Ctrl+Alt+P** to pause and resume.
 
@@ -63,8 +63,8 @@ exit Luna or shut down.
 
 While Luna records, a small capsule at the edge of the recorded screen shows a red
 dot and the time. Its rim glows with the sound being recorded. Two amber bars mean
-paused. In the icon next to the clock, Luna's hair clip is the status light: small and red
-as in the logo when ready, a large red light while recording, amber with two bars when
+paused. The icon next to the clock is the plain logo when ready. Otherwise
+it has a badge in its corner: red with a dot while recording, amber with two bars when
 paused, blue with an arrow while saving, orange with an exclamation mark after a problem.
 
 - Point at the capsule to pause or stop.
@@ -118,7 +118,7 @@ cmake --build --preset release         # dist\Luna.exe
 
 Debug symbols (`Luna.pdb`) stay in the build folder. The icons
 are made from `resources/logo.png` by `tools/MakeIcons.cpp`; `scripts\build.ps1 -Icons`
-redraws them. Sizes below 40 pixels are drawn separately to stay clear.
+redraws them. The artwork is only scaled, never redrawn.
 
 ## Testing
 
