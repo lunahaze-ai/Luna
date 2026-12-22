@@ -1,0 +1,36 @@
+#include <windows.h>
+#include "resource.h"
+
+IDI_LUNA      ICON "icons/luna.ico"
+IDI_READY     ICON "icons/ready.ico"
+IDI_RECORDING ICON "icons/recording.ico"
+IDI_PAUSED    ICON "icons/paused.ico"
+IDI_SAVING    ICON "icons/saving.ico"
+IDI_FAILED    ICON "icons/error.ico"
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "Luna.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,4,1,0
+PRODUCTVERSION 1,4,1,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Luna Screen Recorder"
+            VALUE "FileVersion", LUNA_VERSION
+            VALUE "InternalName", "Luna"
+            VALUE "OriginalFilename", "Luna.exe"
+            VALUE "ProductName", "Luna"
+            VALUE "ProductVersion", LUNA_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

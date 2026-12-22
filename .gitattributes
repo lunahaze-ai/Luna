@@ -1,0 +1,4 @@
+# Same line endings in the repository on every computer.
+* text=auto
+*.ico binary
+*.png binary
