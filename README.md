@@ -5,7 +5,8 @@ the screen, the microphone and system audio into a small `.wmv` file.
 
 ![Luna's bar, menu and floating status](docs/preview.png)
 
-1. Run `Luna.exe`. A crescent moon appears next to the clock.
+1. Download [`Luna.exe`](https://github.com/lunahaze-ai/Luna/releases/latest/download/Luna.exe)
+   and run it. It is not code-signed, so Windows may warn before the first start. A crescent moon appears next to the clock.
 2. Press **Ctrl+Alt+R** to start recording, and again to stop and save.
 3. Press **Ctrl+Alt+P** to pause and resume.
 
@@ -116,3 +117,7 @@ the memory, handle and thread counts it prints.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the pieces fit together
 - [docs/ENCODING.md](docs/ENCODING.md): why this codec and rate control
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md): measurements and limitations
+
+## License
+
+[MIT](LICENSE)
