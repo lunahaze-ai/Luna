@@ -30,6 +30,9 @@ std::wstring defaultFolder();
 // The per-user Run key is the only source of truth for this option.
 bool startsWithWindows();
 bool setStartsWithWindows(bool enabled);
+// Releases carry their version in the file name. When this file replaces the one
+// Windows starts (same folder, or that file is gone), Windows starts this one.
+void updateStartupPath();
 // Passed by the startup entry, so that Luna starts without saying anything.
 inline constexpr wchar_t kBackgroundSwitch[] = L"/background";
 

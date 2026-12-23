@@ -14,27 +14,27 @@ constexpr wchar_t kClass[] = L"LunaControlPanel";
 constexpr UINT_PTR kTimer = 1;
 
 // Sizes in 96-DPI units.
-constexpr float kShadow = 16;     // room around the shapes
-constexpr float kBarWidth = 280;
-constexpr float kBarHeight = 48;
-constexpr float kMenuWidth = 236;
-constexpr float kMenuInset = 8;   // the menu ends a little before the bar does
-constexpr float kBetween = 6;
-constexpr float kEdge = 8;        // to the taskbar and the screen edge
-constexpr float kPad = 6;         // inside the menu
-constexpr float kRow = 32;
-constexpr float kDivider = 9;
-constexpr float kNote = 24;
-constexpr float kText = 12.5f;
-constexpr float kSmall = 11.5f;
-constexpr float kWidth = kBarWidth + 2 * kShadow;
-constexpr float kMenuX = kShadow + kBarWidth - kMenuInset - kMenuWidth;
+constexpr float kShadow = 18;  // room around the sheet
+constexpr float kSheet = 280;  // its width
+constexpr float kEdge = 12;    // to the taskbar and the screen edge
+constexpr float kPad = 8;      // inside the sheet
+constexpr float kRow = 34;
+constexpr float kButton = 34;
+constexpr float kLine = 26;    // text without a control
+constexpr float kGap = 6;
+constexpr float kDivider = 13;
+constexpr float kRound = 8;    // corners of the sheet
+constexpr float kSoft = 4;     // corners of what is in it
+constexpr float kText = 13;
+constexpr float kSmall = 12;
+constexpr float kWidth = kSheet + 2 * kShadow;
+constexpr float kX = kShadow + kPad;
+constexpr float kInner = kSheet - 2 * kPad;
 
 enum Id : int {
     kStart = 100,
     kPause,
     kStop,
-    kMore,
     kBack,
     kScreen,
     kQuality,
@@ -142,9 +142,9 @@ void ControlPanel::close() {
 void ControlPanel::refresh() {
     if (!isOpen()) return;
     const State state = host_.session().state();
-    if (isActive(state) != isActive(builtFor_) || (page_ == Page::Menu && host_.undecided() != builtUndecided_)) {
+    if (isActive(state) != isActive(builtFor_) || ((page_ == Page::Home || page_ == Page::Menu) && host_.undecided() != builtUndecided_)) {
         // The screen and quality are fixed while recording.
-        if (isActive(state) && (page_ == Page::Screen || page_ == Page::Quality)) page_ = Page::Menu;
+        if (isActive(state) && (page_ == Page::Screen || page_ == Page::Quality)) page_ = Page::Home;
         build(true);
     }
     for (const auto& c : controls_) {
@@ -200,7 +200,7 @@ ControlPanel::Control& ControlPanel::add(int id, Style style, DWORD type, gp::Re
 // Rows form one group, so the arrow keys move through them as in a menu.
 ControlPanel::Control& ControlPanel::row(int id, float y, const std::wstring& label, wchar_t symbol) {
     return add(id, Style::Row, BS_PUSHBUTTON | WS_TABSTOP | (controls_.empty() ? WS_GROUP : 0),
-               {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, label, symbol);
+               {kX, y, kInner, kRow}, label, symbol);
 }
 
 void ControlPanel::check(Control& control) {
@@ -211,19 +211,20 @@ void ControlPanel::check(Control& control) {
 
 float ControlPanel::measure() {
     const bool active = isActive(host_.session().state());
+    const bool undecided = !active && host_.undecided();
     float height = 2 * kPad;
     switch (page_) {
-        case Page::Bar:
-            return 0;
+        case Page::Home:
+            height += active ? kRow + 2 * kLine + kGap + kButton : kButton + kGap + 2 * kRow;
+            if (undecided) height += kLine + kButton + kDivider;
+            if (!active && host_.lastRecordingFailed()) height += kLine;
+            return height + kDivider + kRow;
         case Page::Menu:
-            // Choices or sound meters, then the folder, the settings and the way out.
-            height += active ? 2 * 28 : 2 * kRow;
-            if (!active && host_.undecided()) height += 2 * kRow + kDivider;
-            return height + 3 * kRow + 2 * kDivider;
+            return height + (active || undecided ? (active ? 2 : 3) : 1) * kRow + 3 * kRow + 2 * kDivider;
         case Page::Screen:
             return height + kRow * (2 + displays_.size() + (displays_.size() > 1));
         case Page::Quality:
-            return height + 4 * kRow + kNote;
+            return height + 4 * kRow + kLine;
         case Page::Settings:
             return height + 5 * kRow;
     }
@@ -238,20 +239,18 @@ void ControlPanel::build(bool animate) {
     dividers_.clear();
     title_.clear();
 
-    const float before = menuNow_.value();
-    menuHeight_ = measure();
+    const float before = sheetNow_.value();
+    sheetHeight_ = measure();
     const bool glide = animate && theme_.motion;
-    glide ? menuNow_.set(menuHeight_, 200) : menuNow_.jump(menuHeight_);
+    glide ? sheetNow_.set(sheetHeight_, 180) : sheetNow_.jump(sheetHeight_);
     // The picture keeps the larger height until the next change; its unused part
     // is transparent and lets clicks through.
-    const float menu = glide ? (std::max)(before, menuHeight_) : menuHeight_;
-    const float below = kBarHeight + kBetween;
-    height_ = 2 * kShadow + menu + below;
-    bar_ = {kShadow, downwards_ ? kShadow : height_ - kShadow - kBarHeight, kBarWidth, kBarHeight};
-    const float y = (downwards_ ? kShadow + below : height_ - kShadow - below - menuHeight_) + kPad;
+    height_ = 2 * kShadow + (glide ? (std::max)(before, sheetHeight_) : sheetHeight_);
+    const float y = (downwards_ ? kShadow : height_ - kShadow - sheetHeight_) + kPad;
 
     switch (page_) {
-        case Page::Bar:
+        case Page::Home:
+            buildHome(y);
             break;
         case Page::Menu:
             buildMenu(y);
@@ -266,56 +265,60 @@ void ControlPanel::build(bool animate) {
             buildSettings(y);
             break;
     }
-    buildBar();
     builtFor_ = host_.session().state();
     builtUndecided_ = host_.undecided();
     if (hadFocus) focusFirst();
     for (const auto& c : old) DestroyWindow(c->window);
     if (glide) {
         content_.jump(0);
-        content_.set(1, 220);
+        content_.set(1, 180);
     }
 }
 
-void ControlPanel::buildBar() {
+float ControlPanel::divide(float y) {
+    dividers_.push_back(y + kDivider / 2);
+    return y + kDivider;
+}
+
+void ControlPanel::addPause(Style style, gp::RectF box) {
     const State state = host_.session().state();
-    const float middle = bar_.Y + kBarHeight / 2;
-    const gp::RectF more(bar_.GetRight() - 11 - 26, middle - 13, 26, 26);
-    if (isActive(state)) {
-        add(kStop, Style::Orb, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {bar_.X + 5, bar_.Y + 5, 38, 38}, L"Stop recording");
-        gp::RectF pause = more;
-        pause.Offset(-30, 0);
-        add(kPause, Style::Circle, BS_PUSHBUTTON | WS_TABSTOP, pause, L"Pause", L'\uE769');
-        const bool paused = isPaused(state) || state == State::Resuming;
-        controls_.back()->label = paused ? L"Resume" : L"Pause";
-        controls_.back()->symbol = paused ? L'\uE768' : L'\uE769';
-        EnableWindow(controls_.back()->window, state == State::Recording || state == State::Paused);
-    } else {
-        // Everything left of the menu button starts a recording: a large target.
-        add(kStart, Style::Orb, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {bar_.X + 5, bar_.Y + 5, more.X - bar_.X - 11, 38}, host_.settings().soundOnly ? L"Record sound only" : L"Start recording");
-    }
-    add(kMore, Style::Circle, BS_PUSHBUTTON | WS_TABSTOP, more, page_ == Page::Bar ? L"Menu" : L"Close menu", L'\uE712');
+    const bool paused = isPaused(state) || state == State::Resuming;
+    Control& c = add(kPause, style, BS_PUSHBUTTON | WS_TABSTOP, box, paused ? L"Resume" : L"Pause", paused ? L'\uE768' : L'\uE769');
+    EnableWindow(c.window, state == State::Recording || state == State::Paused);
 }
 
-void ControlPanel::buildMenu(float y) {
-    const auto divide = [&] {
-        dividers_.push_back(y + kDivider / 2);
-        y += kDivider;
-    };
+// The one sheet for everyday use: record, what, how well.
+void ControlPanel::buildHome(float y) {
+    const DWORD button = BS_PUSHBUTTON | WS_TABSTOP;
+    const float half = (kInner - kGap) / 2;
+    bodyY_ = y;
     if (isActive(host_.session().state())) {
-        bodyY_ = y;
-        y += 2 * 28;
+        y += kRow + 2 * kLine + kGap;
+        Control& stop = add(kStop, Style::Primary, button | WS_GROUP, {kX + half + kGap, y, half, kButton}, L"Stop", L'\uE71A');
+        SetWindowTextW(stop.window, L"Stop recording");
+        EnableWindow(stop.window, !isEnding(host_.session().state()));
+        addPause(Style::Button, {kX, y, half, kButton});
+        y += kButton;
     } else {
-        if (host_.undecided()) {
-            row(kSave, y, L"Save recording\u2026", L'\uE74E');
-            row(kDiscard, y + kRow, L"Discard recording", L'\uE74D');
-            y += 2 * kRow;
-            divide();
+        const bool undecided = host_.undecided();
+        if (undecided) {
+            y += kLine;
+            Control& save = add(kSave, Style::Primary, button | WS_GROUP, {kX + half + kGap, y, half, kButton}, L"Save\u2026");
+            SetWindowTextW(save.window, L"Save the last recording");
+            Control& discard = add(kDiscard, Style::Button, button, {kX, y, half, kButton}, L"Discard");
+            SetWindowTextW(discard.window, L"Discard the last recording");
+            y = divide(y + kButton);
         }
-        Control& source = row(kScreen, y, L"Record", host_.settings().soundOnly ? L'\uE720' : L'\uE7F4');
+        if (host_.lastRecordingFailed()) y += kLine;
+        // Only one button at a time stands out.
+        Control& start = add(kStart, undecided ? Style::Button : Style::Primary, button | WS_GROUP, {kX, y, kInner, kButton},
+                             host_.settings().soundOnly ? L"Record sound" : L"Start recording", L'\uE7C8');
+        if (host_.startShortcut()) start.detail = L"Ctrl+Alt+R";
+        y += kButton + kGap;
+        Control& source = row(kScreen, y, L"What to record", host_.settings().soundOnly ? L'\uE720' : L'\uE7F4');
         source.detail = screenName();
         source.opensPage = true;
-        SetWindowTextW(source.window, (L"Record, " + source.detail).c_str());
+        SetWindowTextW(source.window, (L"What to record, " + source.detail).c_str());
         y += kRow;
         Control& quality = row(kQuality, y, L"Quality", L'\uE9E9');
         quality.detail = profileFor(host_.settings().quality).name;
@@ -323,27 +326,50 @@ void ControlPanel::buildMenu(float y) {
         SetWindowTextW(quality.window, (L"Quality, " + quality.detail).c_str());
         y += kRow;
     }
-    divide();
+    y = divide(y);
+    row(kOpen, y, L"Open recordings", L'\uE8B7').box.Width = kInner - kRow - kGap;
+    const RECT open = pixels(controls_.back()->box);
+    SetWindowPos(controls_.back()->window, nullptr, 0, 0, open.right - open.left, open.bottom - open.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    add(kSettings, Style::Icon, button, {kX + kInner - kRow, y, kRow, kRow}, L"Settings", L'\uE713');
+}
+
+void ControlPanel::buildMenu(float y) {
+    if (isActive(host_.session().state())) {
+        Control& stop = row(kStop, y, L"Stop recording", L'\uE71A');
+        if (host_.startShortcut()) stop.detail = L"Ctrl+Alt+R";
+        EnableWindow(stop.window, !isEnding(host_.session().state()));
+        addPause(Style::Row, {kX, y + kRow, kInner, kRow});
+        if (host_.pauseShortcut()) controls_.back()->detail = L"Ctrl+Alt+P";
+        y += 2 * kRow;
+    } else {
+        Control& start = row(kStart, y, host_.settings().soundOnly ? L"Record sound" : L"Start recording", L'\uE7C8');
+        if (host_.startShortcut()) start.detail = L"Ctrl+Alt+R";
+        y += kRow;
+        if (host_.undecided()) {
+            row(kSave, y, L"Save last recording\u2026", L'\uE74E');
+            row(kDiscard, y + kRow, L"Discard last recording", L'\uE74D');
+            y += 2 * kRow;
+        }
+    }
+    y = divide(y);
     row(kOpen, y, L"Open recordings", L'\uE8B7');
-    y += kRow;
-    row(kSettings, y, L"Settings", L'\uE713');
-    y += kRow;
-    divide();
+    row(kSettings, y + kRow, L"Settings", L'\uE713');
+    y = divide(y + 2 * kRow);
     row(kQuit, y, L"Exit Luna", L'\uE7E8');
 }
 
 float ControlPanel::header(float y, const wchar_t* title) {
     title_ = title;
     bodyY_ = y;
-    add(kBack, Style::Back, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, L"Back");
+    add(kBack, Style::Back, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kX, y, kInner, kRow}, L"Back");
     return y + kRow;
 }
 
 void ControlPanel::buildScreens(float y) {
-    y = header(y, L"Record");
+    y = header(y, L"What to record");
     const auto choice = [&](int id, const std::wstring& label, const std::wstring& detail) {
         Control& c = add(id, Style::Choice, BS_AUTORADIOBUTTON | (id == kDisplayFirst ? WS_GROUP : 0),
-                         {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, label);
+                         {kX, y, kInner, kRow}, label);
         c.detail = detail;
         SetWindowTextW(c.window, (label + L", " + detail).c_str());
         if (id == chosenScreen()) check(c);
@@ -363,7 +389,7 @@ void ControlPanel::buildQualities(float y) {
     for (const Quality q : {Quality::Extreme, Quality::Compact, Quality::Clear}) {
         const int i = static_cast<int>(q);
         Control& c = add(kQualityFirst + i, Style::Choice, BS_AUTORADIOBUTTON | (i ? 0 : WS_GROUP),
-                         {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, profileFor(q).name);
+                         {kX, y, kInner, kRow}, profileFor(q).name);
         const QualityText& text = qualityText(host_.settings().soundOnly, i);
         c.detail = text.format;
         SetWindowTextW(c.window, (c.label + L", " + text.purpose + L". " + c.detail + L". " + text.size).c_str());
@@ -376,7 +402,7 @@ void ControlPanel::buildSettings(float y) {
     const Settings& s = host_.settings();
     y = header(y, L"Settings");
     const auto toggle = [&](int id, const wchar_t* label, const wchar_t* spoken, bool on) {
-        Control& c = add(id, Style::Switch, BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, label);
+        Control& c = add(id, Style::Switch, BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, {kX, y, kInner, kRow}, label);
         SetWindowTextW(c.window, spoken);
         if (on) check(c);
         y += kRow;
@@ -384,7 +410,7 @@ void ControlPanel::buildSettings(float y) {
     toggle(kFloating, L"Floating status", L"Floating status. Only you can see it", s.floatingStatus);
     toggle(kNotify, L"Notify when saved", L"Show a message when a recording is saved", s.notifyOnSave);
     toggle(kStartup, L"Start with Windows", L"Start with Windows", startsWithWindows());
-    Control& folder = add(kFolder, Style::Row, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kMenuX + kPad, y, kMenuWidth - 2 * kPad, kRow}, L"Default folder");
+    Control& folder = add(kFolder, Style::Row, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kX, y, kInner, kRow}, L"Default folder");
     folder.detail = s.folder.substr(s.folder.find_last_of(L'\\') + 1);
     if (folder.detail.empty()) folder.detail = s.folder;
     folder.opensPage = true;
@@ -407,8 +433,8 @@ void ControlPanel::onCommand(int id) {
     if (closing_) return;
     Settings settings = host_.settings();
     if (id == IDCANCEL) {
-        const bool subpage = page_ != Page::Bar && page_ != Page::Menu;
-        subpage ? showPage(Page::Menu) : close();
+        const bool subpage = page_ != Page::Home && page_ != Page::Menu;
+        subpage ? showPage(Page::Home) : close();
         return;
     }
     if (id == IDOK) {
@@ -436,11 +462,8 @@ void ControlPanel::onCommand(int id) {
         case kPause:
             host_.togglePause();
             return;
-        case kMore:
-            showPage(page_ == Page::Bar ? Page::Menu : Page::Bar);
-            return;
         case kBack:
-            showPage(Page::Menu);
+            showPage(Page::Home);
             return;
         case kScreen:
             showPage(Page::Screen);
@@ -496,14 +519,14 @@ void ControlPanel::onCommand(int id) {
     }
 }
 
-// A click makes the choice and returns to the menu. The arrow keys select while
+// A click makes the choice and returns to the first page. The arrow keys select while
 // moving, so with the keyboard the page stays until the user goes back.
 void ControlPanel::choose(const Settings& settings) {
     host_.changeSettings(settings);
     if (showFocus_) {
         tick();
     } else {
-        showPage(Page::Menu);
+        showPage(Page::Home);
     }
 }
 
@@ -549,7 +572,7 @@ void ControlPanel::tick() {
     }
     draw();
 
-    bool moving = appear_.active() || content_.active() || menuNow_.active();
+    bool moving = appear_.active() || content_.active() || sheetNow_.active();
     for (const auto& c : controls_) moving = moving || c->hover.active() || c->on.active();
     const State state = host_.session().state();
     const UINT wanted = moving ? 15 : isEnding(state) && theme_.motion ? 33 : state == State::Recording ? 60 : 500;
@@ -583,19 +606,18 @@ const ControlPanel::Control* ControlPanel::pointedAt() const {
     return found;
 }
 
-gp::RectF ControlPanel::menuCard() const {
-    const float height = menuNow_.value();
-    const float below = kBarHeight + kBetween;
-    return {kMenuX, downwards_ ? kShadow + below : height_ - kShadow - below - height, kMenuWidth, height};
+gp::RectF ControlPanel::sheet() const {
+    const float height = sheetNow_.value();
+    return {kShadow, downwards_ ? kShadow : height_ - kShadow - height, kSheet, height};
 }
 
 void ControlPanel::drawCard(gp::Graphics& g, gp::RectF r, float radius) {
     if (!theme_.highContrast) {
-        for (int i = 1; i <= 6; ++i) {
+        for (int i = 1; i <= 7; ++i) {
             gp::RectF shadow = r;
             shadow.Inflate(i * 1.8f, i * 1.8f);
             shadow.Offset(0, 3);
-            fillRound(g, shadow, radius + i * 1.8f, rgb(0x000000, theme_.dark ? 0.055f : 0.022f));
+            fillRound(g, shadow, radius + i * 1.8f, rgb(0x000000, theme_.dark ? 0.045f : 0.02f));
         }
     }
     fillRound(g, r, radius, theme_.window);
@@ -621,6 +643,40 @@ void ControlPanel::drawScreens(gp::Graphics& g, gp::RectF box, int id, gp::Color
     }
 }
 
+// Push buttons as in Windows 11: the main one filled with the accent colour.
+void ControlPanel::drawButton(gp::Graphics& g, Control& c, float hover, bool pressed, bool enabled) {
+    const gp::RectF r = c.box;
+    const bool contrast = theme_.highContrast;
+    const bool filled = c.style == Style::Primary && enabled;
+    gp::Color ink = theme_.text;
+    if (contrast) {
+        fillRound(g, r, kSoft, mix(theme_.window, theme_.accent, hover));
+        strokeRound(g, r, kSoft, theme_.text, c.style == Style::Primary ? 2.f : 1.f);
+        ink = mix(theme_.text, theme_.accentText, hover);
+    } else if (filled) {
+        fillRound(g, r, kSoft, fade(theme_.accent, pressed ? 0.8f : 1 - 0.1f * hover));
+        ink = theme_.accentText;
+    } else {
+        fillRound(g, r, kSoft, theme_.card);
+        fillRound(g, r, kSoft, fade(theme_.cardHover, 0.7f * hover));
+        strokeRound(g, r, kSoft, theme_.stroke, 1);
+    }
+    if (!enabled) ink = fade(ink, 0.4f);
+    const float symbol = c.symbol ? 14.f : 0, space = c.symbol ? 8.f : 0;
+    const float label = textWidth(g, c.label, kText, filled ? Weight::Semibold : Weight::Regular);
+    float x = r.X + (r.Width - symbol - space - label) / 2;
+    if (!c.detail.empty()) {  // a shortcut on the right: line up with the rows below
+        x = r.X + 12;
+        drawText(g, c.detail, {r.X + r.Width - 112, r.Y, 100, r.Height}, kSmall, Weight::Regular, fade(ink, contrast ? 1 : 0.75f), Align::Right);
+        if (c.symbol) drawText(g, std::wstring(1, c.symbol), {x, r.Y, 16, r.Height}, 14, Weight::Symbol, ink, Align::Center);
+        x = r.X + 40;
+    } else if (c.symbol) {
+        drawText(g, std::wstring(1, c.symbol), {x, r.Y, symbol, r.Height}, 13, Weight::Symbol, ink, Align::Center);
+        x += symbol + space;
+    }
+    drawText(g, c.label, {x, r.Y, label + 4, r.Height}, kText, filled ? Weight::Semibold : Weight::Regular, ink);
+}
+
 void ControlPanel::drawControl(gp::Graphics& g, Control& c) {
     const bool pressed = (SendMessageW(c.window, BM_GETSTATE, 0, 0) & BST_PUSHED) != 0;
     const bool enabled = IsWindowEnabled(c.window) != FALSE;
@@ -628,32 +684,26 @@ void ControlPanel::drawControl(gp::Graphics& g, Control& c) {
     const float on = c.on.value();
     const gp::RectF r = c.box;
     const bool contrast = theme_.highContrast;
-    const gp::Color ink = contrast ? mix(theme_.text, theme_.accentText, hover) : theme_.text;
+    const gp::Color ink = fade(contrast ? mix(theme_.text, theme_.accentText, hover) : theme_.text, enabled ? 1 : 0.4f);
     const gp::Color soft = contrast ? ink : theme_.textDim;
-    float radius = 8;
 
-    if (c.style == Style::Orb) {
-        radius = r.Height / 2;
-        if (c.id == kStart && hover > 0 && !contrast) fillRound(g, r, radius, fade(theme_.cardHover, 0.6f * hover));
-    } else if (c.style == Style::Circle) {
-        radius = r.Height / 2;
-        fillRound(g, r, radius, mix(theme_.card, theme_.cardHover, hover));
-        drawText(g, std::wstring(1, c.symbol), r, 11, Weight::Symbol, fade(ink, enabled ? 1 : 0.4f), Align::Center);
+    if (c.style == Style::Primary || c.style == Style::Button) {
+        drawButton(g, c, hover, pressed, enabled);
+    } else if (c.style == Style::Icon) {
+        if (hover > 0) fillRound(g, r, kSoft, fade(theme_.cardHover, hover));
+        drawText(g, std::wstring(1, c.symbol), r, 15, Weight::Symbol, ink, Align::Center);
     } else {
-        if (hover > 0) {
-            fillRound(g, r, radius, fade(theme_.cardHover, hover));
-            if (!contrast) strokeRound(g, r, radius, fade(theme_.stroke, hover * 0.7f), 1);
-        }
-        const gp::Color icon = contrast ? ink : mix(theme_.text, theme_.accent, hover);
-        const gp::RectF symbol(r.X + 10, r.Y, 18, r.Height);
-        float text = r.X + 38;
+        if (hover > 0) fillRound(g, r, kSoft, fade(theme_.cardHover, hover));
+        const gp::RectF symbol(r.X + 11, r.Y, 18, r.Height);
+        float text = r.X + 40;
         float right = r.GetRight() - 10;
         if (c.style == Style::Back) {
-            drawText(g, L"\uE76B", {r.X + 9, r.Y, 12, r.Height}, 10, Weight::Symbol, contrast ? ink : mix(theme_.textDim, theme_.accent, hover), Align::Center);
+            drawText(g, L"\uE76B", {r.X + 9, r.Y, 12, r.Height}, 10, Weight::Symbol, ink, Align::Center);
+            if (showFocus_ && GetFocus() == c.window) strokeRound(g, r, kSoft, theme_.text, 2);
             return;
         }
         if (c.style == Style::Switch || !(c.symbol || c.style == Style::Choice)) text = r.X + 10;
-        if (c.symbol) drawText(g, std::wstring(1, c.symbol), symbol, 15, Weight::Symbol, icon, Align::Center);
+        if (c.symbol) drawText(g, std::wstring(1, c.symbol), symbol, 15, Weight::Symbol, ink, Align::Center);
         if (c.style == Style::Choice) {
             const gp::Color mark = contrast ? ink : mix(theme_.textDim, theme_.accent, on);
             if (isQuality(c.id)) {
@@ -673,35 +723,35 @@ void ControlPanel::drawControl(gp::Graphics& g, Control& c) {
             drawText(g, L"\uE76C", {right - 9, r.Y, 9, r.Height}, 9, Weight::Symbol, ink, Align::Center);
             right -= 18;
         } else if (c.style == Style::Switch) {
-            const gp::RectF track(right - 28, r.Y + 8.5f, 28, 15);
-            fillRound(g, track, 7.5f, mix(contrast ? theme_.window : theme_.track, theme_.accent, on));
-            if (contrast) strokeRound(g, track, 7.5f, theme_.text, 1);
+            const gp::RectF track(right - 34, r.Y + (r.Height - 17) / 2, 34, 17);
+            fillRound(g, track, 8.5f, mix(contrast ? theme_.window : theme_.track, theme_.accent, on));
+            if (contrast) strokeRound(g, track, 8.5f, theme_.text, 1);
             const gp::SolidBrush knob(mix(contrast ? theme_.text : theme_.knob, theme_.accentText, on));
-            g.FillEllipse(&knob, track.X + 2.5f + 13 * on, track.Y + 2.5f, 10.f, 10.f);
+            g.FillEllipse(&knob, track.X + 3 + 17 * on, track.Y + 3, 11.f, 11.f);
         }
         const float width = textWidth(g, c.label, kText, Weight::Regular);
         drawText(g, c.label, {text, r.Y, width + 4, r.Height}, kText, Weight::Regular, ink);
         if (!c.detail.empty()) drawText(g, c.detail, {text + width + 14, r.Y, right - text - width - 14, r.Height}, kSmall, Weight::Regular, soft, Align::Right);
     }
-    if (showFocus_ && GetFocus() == c.window) strokeRound(g, r, radius, contrast ? theme_.text : theme_.accent, 1.5f);
+    if (showFocus_ && GetFocus() == c.window) strokeRound(g, r, kSoft, theme_.text, 2);
 }
 
 void ControlPanel::drawMeter(gp::Graphics& g, float y, const wchar_t* name, wchar_t symbol, float level, bool available,
                              Ticks heard) {
     const State state = host_.session().state();
     const bool quiet = available && state == State::Recording && nowTicks() - heard > 10 * kTicksPerSecond;
-    const float x = kMenuX + kPad;
-    const float right = kMenuX + kMenuWidth - kPad - 10;
-    drawText(g, std::wstring(1, symbol), {x + 10, y, 18, 28}, 14, Weight::Symbol, theme_.textDim, Align::Center);
-    drawText(g, name, {x + 38, y, 90, 28}, kText, Weight::Regular, theme_.text);
+    const float x = kX;
+    const float right = kX + kInner - 10;
+    drawText(g, std::wstring(1, symbol), {x + 11, y, 18, kLine}, 14, Weight::Symbol, theme_.textDim, Align::Center);
+    drawText(g, name, {x + 40, y, 90, kLine}, kText, Weight::Regular, theme_.text);
     if (!available || quiet) {
-        drawText(g, available ? L"No sound yet" : L"Not available", {right - 90, y, 90, 28}, kSmall, Weight::Regular, theme_.warning, Align::Right);
+        drawText(g, available ? L"No sound yet" : L"Not available", {right - 90, y, 90, kLine}, kSmall, Weight::Regular, theme_.warning, Align::Right);
         return;
     }
     // Without shades to tell them apart, the level is thicker than its track.
-    const gp::RectF track(right - 78, y + 12.5f, 78, 3);
+    const gp::RectF track(right - 90, y + 11.5f, 90, 3);
     if (theme_.highContrast) {
-        fillRound(g, {track.X, y + 13.5f, track.Width, 1}, 0.5f, theme_.text);
+        fillRound(g, {track.X, y + 12.5f, track.Width, 1}, 0.5f, theme_.text);
     } else {
         fillRound(g, track, 1.5f, theme_.track);
     }
@@ -709,76 +759,49 @@ void ControlPanel::drawMeter(gp::Graphics& g, float y, const wchar_t* name, wcha
     if (width > 2) fillRound(g, {track.X, track.Y, width, 3}, 1.5f, theme_.accent);
 }
 
-void ControlPanel::drawMenu(gp::Graphics& g) {
-    const float x = kMenuX + kPad;
-    if (page_ == Page::Menu && isActive(builtFor_)) {
-        const uint32_t audio = host_.audioAvailable();
-        const AudioLevels& levels = host_.session().levels();
-        drawMeter(g, bodyY_, L"Microphone", L'\uE720', microphone_, (audio & kMicrophone) != 0, levels.microphoneHeard);
-        drawMeter(g, bodyY_ + 28, L"Computer", L'\uE767', system_, (audio & kSystemAudio) != 0, levels.systemHeard);
-    }
-    const gp::Pen line(fade(theme_.stroke, theme_.highContrast ? 1 : 0.7f), 1);
-    for (const float y : dividers_) g.DrawLine(&line, x + 4, y, kMenuX + kMenuWidth - kPad - 4, y);
-    for (const auto& c : controls_)
-        if (c->style != Style::Orb && c->style != Style::Circle) drawControl(g, *c);
-    if (!title_.empty()) {
-        const Control* c = pointedAt();
-        const bool inverted = theme_.highContrast && c && c->id == kBack && c->hover.target() > 0;
-        drawText(g, title_, {x + 30, bodyY_, 170, kRow}, kText, Weight::Semibold, inverted ? theme_.accentText : theme_.text);
-        if (page_ == Page::Settings) drawText(g, L"" LUNA_VERSION, {x + 150, bodyY_, kMenuWidth - 2 * kPad - 160, kRow}, kSmall, Weight::Regular, inverted ? theme_.accentText : theme_.textDim, Align::Right);
-    }
-    if (page_ == Page::Quality) {
-        const Control* c = pointedAt();
-        const int i = c && isQuality(c->id) ? c->id - kQualityFirst : static_cast<int>(host_.settings().quality);
-        drawText(g, qualityText(host_.settings().soundOnly, i).size, {x + 10, bodyY_ + 4 * kRow, 210, kNote}, kSmall, Weight::Regular, theme_.textDim);
-    }
+// Time and size while recording, above the sound meters.
+void ControlPanel::drawStatus(gp::Graphics& g) {
+    const State state = host_.session().state();
+    const bool paused = isPaused(state), ending = isEnding(state);
+    const wchar_t* text = ending ? L"Saving\u2026" : paused ? L"Paused" : host_.session().soundOnly() ? L"Recording sound" : L"Recording";
+    const gp::SolidBrush light(theme_.highContrast ? theme_.text : paused || ending ? theme_.textDim : theme_.danger);
+    g.FillEllipse(&light, kX + 16, bodyY_ + kRow / 2 - 4, 8.f, 8.f);
+    const std::wstring clock = formatClock(host_.session().duration());
+    drawText(g, clock, {kX + 40, bodyY_, 90, kRow}, 16, Weight::Semibold, theme_.text);
+    drawText(g, text + (L" \u00B7 " + formatSize(host_.session().bytes())), {kX + kInner - 160, bodyY_, 150, kRow}, kSmall, Weight::Regular, theme_.textDim, Align::Right);
+
+    const uint32_t audio = host_.audioAvailable();
+    const AudioLevels& levels = host_.session().levels();
+    drawMeter(g, bodyY_ + kRow, L"Microphone", L'\uE720', microphone_, (audio & kMicrophone) != 0, levels.microphoneHeard);
+    drawMeter(g, bodyY_ + kRow + kLine, L"Computer", L'\uE767', system_, (audio & kSystemAudio) != 0, levels.systemHeard);
 }
 
-void ControlPanel::drawBar(gp::Graphics& g) {
-    const State state = host_.session().state();
-    const Control* hint = pointedAt();
-    const float t = static_cast<float>(nowTicks() % (3600 * kTicksPerSecond)) / kTicksPerSecond;
-    Orb orb;
-    orb.onLight = theme_.window.GetG() > 128;
-    std::wstring title = L"Luna";
-    std::wstring line = host_.lastRecordingFailed() ? L"Last recording had a problem" : host_.settings().soundOnly ? L"Sound only" : L"Ready to record";
-    const float reach = [&] {
-        for (const auto& c : controls_)
-            if (c->style == Style::Orb) return IsWindowEnabled(c->window) ? c->hover.value() : 0.f;
-        return 0.f;
-    }();
-    if (state == State::Idle) {
-        orb.glow = 0.55f + 0.45f * reach;
-        if (host_.settings().soundOnly) orb.mark = Mark::Sound;
-        orb.grow = reach;
-        if (host_.lastRecordingFailed()) orb.light = Light::Problem;
-    } else if (isEnding(state)) {
-        orb.light = Light::Saving;
-        orb.mark = Mark::None;
-        orb.turn = theme_.motion ? std::fmod(t * 0.9f, 1.f) : 0;
-        line = L"Saving\u2026";
-    } else {
-        const bool paused = isPaused(state);
-        title = formatClock(host_.session().duration());
-        line = (paused ? L"Paused \u00B7 " : host_.session().soundOnly() ? L"Sound only \u00B7 " : L"Recording \u00B7 ") + formatSize(host_.session().bytes());
-        orb.light = paused ? Light::Paused : Light::Recording;
-        orb.mark = Mark::Stop;
-        orb.grow = reach;
-        orb.glow = paused ? 0.3f : 0.35f + 0.65f * (std::max)(microphone_, system_);
+void ControlPanel::drawPage(gp::Graphics& g) {
+    if (page_ == Page::Home) {
+        float y = bodyY_;
+        if (isActive(builtFor_)) {
+            drawStatus(g);
+        } else {
+            if (builtUndecided_) {
+                drawText(g, L"Keep the last recording?", {kX + 4, y - 2, kInner - 8, kLine}, kText, Weight::Semibold, theme_.text);
+                y += kLine + kButton + kDivider;
+            }
+            if (host_.lastRecordingFailed()) drawText(g, L"The last recording had a problem", {kX + 4, y - 2, kInner - 8, kLine}, kSmall, Weight::Regular, theme_.warning);
+        }
     }
-    if (hint && (hint->style == Style::Orb || hint->style == Style::Circle)) line = hint->label;
-
-    for (const auto& c : controls_)
-        if (c->style == Style::Orb) drawControl(g, *c);
-    drawOrb(g, {bar_.X + 6, bar_.Y + 6, 36, 36}, orb);
-    const float x = bar_.X + 51;
-    const bool keys = state == State::Idle && host_.startShortcut();
-    const float right = bar_.GetRight() - (state == State::Idle ? 44 : 76) - (keys ? 66 : 0);
-    drawText(g, title, {x, bar_.Y + 7, right - x, 18}, 13.5f, Weight::Semibold, theme_.text);
-    drawText(g, line, {x, bar_.Y + 24, right - x + (hint ? 20 : 0), 16}, kSmall, Weight::Regular, theme_.textDim);
-    if (keys) drawText(g, L"Ctrl+Alt+R", {right, bar_.Y, 60, kBarHeight}, kSmall, Weight::Regular, theme_.textDim, Align::Right);
-    for (const auto& c : controls_)
-        if (c->style == Style::Circle) drawControl(g, *c);
+    const gp::Pen line(theme_.stroke, 1);
+    for (const float y : dividers_) g.DrawLine(&line, kShadow + 1, y, kShadow + kSheet - 1, y);
+    for (const auto& c : controls_) drawControl(g, *c);
+    const Control* c = pointedAt();
+    if (!title_.empty()) {
+        const gp::Color ink = theme_.highContrast && c && c->id == kBack && c->hover.target() > 0 ? theme_.accentText : theme_.text;
+        drawText(g, title_, {kX + 32, bodyY_, 150, kRow}, kText, Weight::Semibold, ink);
+        if (page_ == Page::Settings) drawText(g, L"Luna " LUNA_VERSION, {kX + kInner - 110, bodyY_, 100, kRow}, kSmall, Weight::Regular, theme_.highContrast ? ink : theme_.textDim, Align::Right);
+    }
+    if (page_ == Page::Quality) {
+        const int i = c && isQuality(c->id) ? c->id - kQualityFirst : static_cast<int>(host_.settings().quality);
+        drawText(g, qualityText(host_.settings().soundOnly, i).size, {kX + 11, bodyY_ + 4 * kRow, kInner - 20, kLine}, kSmall, Weight::Regular, theme_.textDim);
+    }
 }
 
 void ControlPanel::draw() {
@@ -788,27 +811,21 @@ void ControlPanel::draw() {
     {
         const auto g = surface_.begin();
         g->ScaleTransform(k, k);
-        const gp::RectF card = menuCard();
-        if (card.Height > 24) {
-            drawCard(*g, card, 12);
-            const float shown = content_.value();
-            const gp::GraphicsState state = g->Save();
-            gp::GraphicsPath shape;
-            addRoundRect(shape, card, 12);
-            g->SetClip(&shape);
-            g->TranslateTransform((1 - shown) * (page_ == Page::Menu ? -8.f : 8.f), 0);
-            drawMenu(*g);
-            if (shown < 1) {
-                gp::RectF veil = card;
-                veil.Inflate(8, -1);
-                const gp::Color solid(255, theme_.window.GetR(), theme_.window.GetG(), theme_.window.GetB());
-                const gp::SolidBrush brush(fade(solid, 1 - shown));
-                g->FillRectangle(&brush, veil);
-            }
-            g->Restore(state);
+        const gp::RectF card = sheet();
+        drawCard(*g, card, kRound);
+        const float shown = content_.value();
+        gp::GraphicsPath shape;
+        addRoundRect(shape, card, kRound);
+        g->SetClip(&shape);
+        const gp::GraphicsState state = g->Save();
+        g->TranslateTransform((1 - shown) * (page_ == Page::Home ? -8.f : 8.f), 0);
+        drawPage(*g);
+        g->Restore(state);
+        if (shown < 1) {
+            gp::RectF veil = card;
+            veil.Inflate(-1, -1);
+            fillRound(*g, veil, kRound - 1, fade(theme_.window, 1 - shown));
         }
-        drawCard(*g, bar_, kBarHeight / 2);
-        drawBar(*g);
     }
     present();
 }
@@ -823,7 +840,7 @@ void ControlPanel::present() {
     const float k = dpi_ / 96.0f;
     const auto px = [k](float v) { return static_cast<LONG>(std::lround(v * k)); };
     const LONG left = px(kShadow);  // where the visible part starts
-    const LONG width = px(kBarWidth);
+    const LONG width = px(kSheet);
     const LONG lowest = area.left + px(kEdge);
     const LONG x = std::clamp((beside_.left + beside_.right - width) / 2, lowest, (std::max)(lowest, area.right - px(kEdge) - width));
     const float slide = (1 - appear_.value()) * 8;

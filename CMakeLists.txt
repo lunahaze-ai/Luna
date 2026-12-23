@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Luna VERSION 1.7.1 LANGUAGES CXX RC)
+project(Luna VERSION 1.8.0 LANGUAGES CXX RC)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Luna needs MSVC targeting x64.")
@@ -61,7 +61,7 @@ endforeach()
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   add_custom_command(TARGET Luna POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_SOURCE_DIR}/dist
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Luna> ${CMAKE_CURRENT_SOURCE_DIR}/dist/Luna.exe)
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Luna> ${CMAKE_CURRENT_SOURCE_DIR}/dist/Luna-${PROJECT_VERSION}.exe)
 endif()
 
 if(LUNA_TESTS)

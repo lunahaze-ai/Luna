@@ -6,28 +6,18 @@ namespace {
 int runtimeUsers = 0;
 ULONG_PTR runtimeToken = 0;
 
-const wchar_t* familyName(Weight weight) {
-    switch (weight) {
-        case Weight::Semibold:
-            return L"Segoe UI Semibold";
-        case Weight::Symbol:
-            return L"Segoe MDL2 Assets";
-        default:
-            return L"Segoe UI";
-    }
-}
-
 template <class Use>
 void withFont(float size, Weight weight, Use&& use) {
-    const gp::FontFamily family(familyName(weight));
-    const gp::FontFamily fluent(weight == Weight::Symbol ? L"Segoe Fluent Icons" : nullptr);  // Windows 11
-    if (weight == Weight::Symbol && fluent.IsAvailable()) {
-        use(gp::Font(&fluent, size, gp::FontStyleRegular, gp::UnitPixel));
-    } else if (family.IsAvailable()) {
+    // Windows 11 first, then Windows 10.
+    static constexpr const wchar_t* kFamilies[][2] = {
+        {L"Segoe UI Variable Text", L"Segoe UI"}, {L"Segoe UI Variable Text Semibold", L"Segoe UI Semibold"}, {L"Segoe Fluent Icons", L"Segoe MDL2 Assets"}};
+    for (const wchar_t* name : kFamilies[static_cast<int>(weight)]) {
+        const gp::FontFamily family(name);
+        if (!family.IsAvailable()) continue;
         use(gp::Font(&family, size, gp::FontStyleRegular, gp::UnitPixel));
-    } else {
-        use(gp::Font(gp::FontFamily::GenericSansSerif(), size, gp::FontStyleRegular, gp::UnitPixel));
+        return;
     }
+    use(gp::Font(gp::FontFamily::GenericSansSerif(), size, gp::FontStyleRegular, gp::UnitPixel));
 }
 
 }  // namespace

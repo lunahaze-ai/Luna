@@ -19,7 +19,7 @@ state shown          VideoEncoder (WMV)                  AutoGain, mix, limiter
 |---|---|
 | `src/app` | Lifecycle, single instance, window messages, shortcuts |
 | `src/tray` | Notification area icon |
-| `src/ui` | Bar and menu (`ControlPanel`), floating status, theme, drawing, the status light (`Moon`) |
+| `src/ui` | Flyout and menu (`ControlPanel`), floating status, theme, drawing, the status light (`Moon`) |
 | `src/recording` | State machine, worker thread, profiles, file naming |
 | `src/capture` | Monitor layout, desktop duplication, scaling shader, cursor |
 | `src/audio` | WASAPI capture, timeline alignment, mixing |
@@ -65,7 +65,7 @@ multiplexer, which spreads large pictures over time.
 
 **The interface is a guest.** `src/ui` draws with GDI+, which is loaded when
 something is shown and released afterwards. All windows are excluded from capture
-(`keepPrivate`). The bar and menu are one see-through picture, but below it each control is a real
+(`keepPrivate`). The flyout and menu are one picture, but below it each control is a real
 Windows button or text field, so keyboard and screen readers work. It follows the light, dark and
 high-contrast themes and the Windows setting for animations. The interface talks to
 the application only through `ui::Host`.

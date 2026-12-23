@@ -97,7 +97,7 @@ LRESULT Application::handle(UINT message, WPARAM wParam, LPARAM lParam) {
                 case NIN_SELECT:
                 case NIN_KEYSELECT:
                     // The click that closes the panel must not open it again.
-                    if (!panel_.justClosed()) openPanel(ui::ControlPanel::Page::Bar);
+                    if (!panel_.justClosed()) openPanel(ui::ControlPanel::Page::Home);
                     break;
                 case WM_CONTEXTMENU:
                     openPanel(ui::ControlPanel::Page::Menu);
@@ -159,7 +159,7 @@ LRESULT Application::handle(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     }
     if (message == alreadyRunningMessage()) {
-        openPanel(ui::ControlPanel::Page::Bar);  // Luna was started again: show where she is
+        openPanel(ui::ControlPanel::Page::Home);  // Luna was started again
         return 0;
     }
     return DefWindowProcW(window_, message, wParam, lParam);

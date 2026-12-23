@@ -4,21 +4,21 @@
 #include <vector>
 
 #include "ui/Host.h"
-#include "ui/Moon.h"
 #include "ui/Theme.h"
 
 namespace luna::ui {
 
-// A small bar with the record button and, above it, the menu. Opens from the tray
-// icon or the floating status and closes as soon as the user clicks elsewhere. It
+// What opens from the tray icon, in the manner of Windows' own flyouts: a click
+// shows one small sheet with the record button and the choices for it, a right
+// click a plain menu. Either closes as soon as the user clicks elsewhere, and
 // exists only while it is open.
 //
-// Everything is drawn into one see-through picture. Every control is nevertheless
-// a real, if invisible, Windows control below that picture, so the keyboard,
-// screen readers and other assistive tools work as in any native dialog.
+// Everything is drawn into one picture. Every control is nevertheless a real, if
+// invisible, Windows control below that picture, so the keyboard, screen readers
+// and other assistive tools work as in any native dialog.
 class ControlPanel {
 public:
-    enum class Page { Bar, Menu, Screen, Quality, Settings };
+    enum class Page { Home, Menu, Screen, Quality, Settings };
 
     explicit ControlPanel(Host& host) : host_(host) {}
     ~ControlPanel() { destroy(); }
@@ -33,7 +33,7 @@ public:
     bool translate(MSG& message);
 
 private:
-    enum class Style { Orb, Circle, Row, Choice, Switch, Back };
+    enum class Style { Primary, Button, Icon, Row, Choice, Switch, Back };
     struct Control {
         int id = 0;
         HWND window = nullptr;
@@ -52,12 +52,14 @@ private:
     void close();
 
     void build(bool animate);
-    float measure();                 // height of the menu for the current page
+    float measure();  // height of the sheet for the current page
+    void buildHome(float y);
     void buildMenu(float y);
     void buildScreens(float y);
     void buildQualities(float y);
     void buildSettings(float y);
-    void buildBar();
+    void addPause(Style style, gp::RectF box);
+    float divide(float y);
     float header(float y, const wchar_t* title);
     Control& add(int id, Style style, DWORD type, gp::RectF box, const std::wstring& label, wchar_t symbol = 0);
     Control& row(int id, float y, const std::wstring& label, wchar_t symbol);
@@ -73,13 +75,14 @@ private:
     void draw();
     void present();
     void drawCard(gp::Graphics& g, gp::RectF r, float radius);
-    void drawMenu(gp::Graphics& g);
-    void drawBar(gp::Graphics& g);
+    void drawPage(gp::Graphics& g);
+    void drawStatus(gp::Graphics& g);
+    void drawButton(gp::Graphics& g, Control& c, float hover, bool pressed, bool enabled);
     void drawMeter(gp::Graphics& g, float y, const wchar_t* name, wchar_t symbol, float level, bool available, Ticks heard);
     void drawControl(gp::Graphics& g, Control& c);
     void drawScreens(gp::Graphics& g, gp::RectF box, int id, gp::Color ink);
     RECT pixels(gp::RectF box) const;
-    gp::RectF menuCard() const;
+    gp::RectF sheet() const;
     // The control under the pointer, or the one the keyboard is on.
     const Control* pointedAt() const;
     std::wstring screenName() const;
@@ -93,21 +96,20 @@ private:
     UINT dpi_ = 96;
     UINT interval_ = 0;
     RECT beside_{};
-    Page page_ = Page::Bar;
+    Page page_ = Page::Home;
     State builtFor_ = State::Idle;
     bool builtUndecided_ = false;
     std::vector<std::unique_ptr<Control>> controls_;
     std::vector<Display> displays_;
     std::vector<float> dividers_;
 
-    bool downwards_ = false;     // near the top of the screen the menu hangs below the bar
+    bool downwards_ = false;     // the taskbar is at the top
     float height_ = 0;           // of the whole picture
-    float menuHeight_ = 0;
+    float sheetHeight_ = 0;
     float bodyY_ = 0;            // where the parts without controls start
     std::wstring title_;
-    gp::RectF bar_;
 
-    Tween appear_, content_{1}, menuNow_;
+    Tween appear_, content_{1}, sheetNow_;
     float microphone_ = 0, system_ = 0;
     bool closing_ = false;
     bool browsing_ = false;

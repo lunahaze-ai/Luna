@@ -1,4 +1,4 @@
-<img src="docs/logo.png" width="112" alt="Luna's logo: a masked face with a winged purple helmet and a golden crescent moon">
+<img src="docs/logo.png" width="112" alt="Luna's logo: a golden crescent moon and a star on a dark blue tile">
 
 # Luna
 
@@ -6,16 +6,17 @@ A tiny native Windows screen recorder that lives in the system tray. It records
 the screen, the microphone and system audio into a small `.wmv` file, or only the
 sound into an `.mp3` file.
 
-![Luna's bar, menu and floating status](docs/preview.png)
+![Luna's flyout, menu and floating status in dark and light](docs/preview.png)
 
-1. Download [`Luna.exe`](https://github.com/lunahaze-ai/Luna/releases/latest/download/Luna.exe)
+1. Download `Luna-<version>.exe` from the [latest release](https://github.com/lunahaze-ai/Luna/releases/latest)
    and run it. It is not code-signed, so Windows may warn before the first start. Luna's logo appears next to the clock.
 2. Press **Ctrl+Alt+R** to start recording, and again to stop. Then choose **Save** or **Discard**.
 3. Press **Ctrl+Alt+P** to pause and resume.
 
 Until you save them elsewhere, recordings are in `Videos\Luna\Luna_YYYY-MM-DD_HH-mm-ss.wmv`. Click
-the icon for a small bar with the record button. Right-click it, or press the three
-dots in the bar, for the menu: what to record, quality, recordings, settings and exit. Luna
+the icon for a small flyout: start recording, what to record, quality, your recordings and the
+settings. Right-click it for a short menu, which also has **Exit Luna**. Both use the colours of
+your Windows taskbar and your accent colour. Luna
 needs no installation, no administrator rights and no network connection.
 
 | Quality | Picture up to | Frames/s up to | Video target | Audio | Good for |
@@ -26,9 +27,9 @@ needs no installation, no administrator rights and no network connection.
 
 ## Recording only sound
 
-Choose **Record**, then **Sound only** in the menu. Luna then records the microphone and
-the computer's sound without the screen, and a small wave replaces the red dot in the bar
-and the capsule. Everything else stays the same: shortcuts, pausing, saving, discarding.
+Click the icon, then choose **What to record** and **Sound only**. Luna then records the microphone and
+the computer's sound without the screen, and a small wave replaces the red dot in the
+floating status. Everything else stays the same: shortcuts, pausing, saving, discarding.
 Luna remembers the choice until you pick a screen again.
 
 The result is an `.mp3` file, mono, which practically every phone, computer and
@@ -52,7 +53,7 @@ answer it.
   you point at the message); after that the file moves to the Recycle Bin. If the drive
   has no Recycle Bin, Windows asks before deleting it.
 
-Both are also in Luna's menu, for the keyboard and screen readers. **Show** in the message
+Both are also in Luna's flyout and menu, for the keyboard and screen readers. **Show** in the message
 after saving opens the folder with the file selected.
 
 Nothing is lost if you do not answer: from the moment you stop, the recording is a complete
@@ -61,21 +62,21 @@ exit Luna or shut down.
 
 ## Is it recording?
 
-While Luna records, a small capsule at the edge of the recorded screen shows a red
-dot and the time. Its rim glows with the sound being recorded. Two amber bars mean
+While Luna records, a small label at the edge of the recorded screen shows a red
+dot and the time. The dot swells with the sound being recorded. Two amber bars mean
 paused. The icon next to the clock is the plain logo when ready. Otherwise
 it has a badge in its corner: red with a dot while recording, amber with two bars when
 paused, blue with an arrow while saving, orange with an exclamation mark after a problem.
 
-- Point at the capsule to pause or stop.
+- Point at the label to pause or stop.
 - Drag it to any corner, or to the middle of the top or bottom edge.
-- Double-click it for the bar, right-click it for the menu. During a recording the
-  menu shows whether your microphone and the computer's sound arrive.
+- Double-click it for the flyout, right-click it for the menu. During a recording the
+  flyout shows whether your microphone and the computer's sound arrive.
 - It can be turned off in the settings.
 
-The capsule, the bar, the menu and Luna's messages are only for you: Windows leaves them
+The label, the flyout, the menu and Luna's messages are only for you: Windows leaves them
 out of recordings, screenshots and screen sharing. This needs Windows 10 version
-2004 or later. Older versions cannot hide windows, so there the capsule stays away
+2004 or later. Older versions cannot hide windows, so there the label stays away
 and messages appear as Windows notifications.
 
 The icon next to the clock and its tooltip belong to the taskbar and do appear in a
@@ -86,15 +87,17 @@ full-screen share.
 - Luna always records the Windows **default** microphone and playback device, and
   follows them when they change. A notification appears if one is missing.
 - If another program already uses a shortcut, Luna says so when you start it. The
-  bar and the capsule keep working.
+  flyout and the floating status keep working.
 - While a recording is running its file is called `*.recording.wmv`. If Luna or
   Windows crashes, that file remains and is playable except for about the last
   5 seconds, but has no seek index. A sound-only recording (`*.recording.mp3`) loses
   less than a second and needs no repair.
 - When the disk is nearly full (under 50 MB free), Luna stops and saves.
 - When the computer sleeps, the recording pauses and continues after wake-up.
-- Settings are stored in `Luna.ini` next to `Luna.exe`, or in
+- Settings are stored in `Luna.ini` next to the app, or in
   `%LOCALAPPDATA%\Luna` if that folder is read-only.
+- To update, exit Luna, put the new file in the same folder and open it. It keeps your
+  settings and takes over **Start with Windows**. The old file can then be deleted.
 - Windows N editions need the Media Feature Pack from Microsoft.
 
 ## Building
@@ -105,7 +108,7 @@ tools and a Windows 10/11 SDK. There are no third-party dependencies.
 With only the Visual Studio tools:
 
 ```powershell
-scripts\build.ps1                      # dist\Luna.exe
+scripts\build.ps1                      # dist\Luna-<version>.exe
 scripts\build.ps1 -Config Dev -Tests   # build\Dev, with diagnostics and test tools
 ```
 
@@ -113,7 +116,7 @@ With CMake and Ninja, from an *x64 Native Tools* prompt:
 
 ```powershell
 cmake --preset release
-cmake --build --preset release         # dist\Luna.exe
+cmake --build --preset release         # dist\Luna-<version>.exe
 ```
 
 Debug symbols (`Luna.pdb`) stay in the build folder. The icons
@@ -122,8 +125,8 @@ redraws them. The artwork is only scaled, never redrawn.
 
 ## Testing
 
-`LunaTest` drives the real `Luna.exe` and decodes the files it produces. Use a
-copy of `Luna.exe` in its own folder, with a `Luna.ini` whose `OutputDirectory`
+`LunaTest` drives the real app and decodes the files it produces. Use a
+copy of it, named `Luna.exe` here, in its own folder, with a `Luna.ini` whose `OutputDirectory`
 points to a scratch folder. These tests record your actual screen and microphone.
 
 ```powershell

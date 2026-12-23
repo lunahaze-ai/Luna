@@ -49,7 +49,7 @@ private:
     void undoDiscard() override;
     void changeSettings(const Settings& settings) override;
     void showPanel(const RECT& beside, bool menu) override {
-        panel_.open(beside, menu ? ui::ControlPanel::Page::Menu : ui::ControlPanel::Page::Bar);
+        panel_.open(beside, menu ? ui::ControlPanel::Page::Menu : ui::ControlPanel::Page::Home);
     }
     bool panelOpen() const override { return panel_.isOpen(); }
     void panelChanged() override { overlay_.refresh(); }

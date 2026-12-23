@@ -3,8 +3,6 @@
 namespace luna::ui {
 namespace {
 
-constexpr float kDegrees = 57.29578f;
-
 struct Shades {
     uint32_t bright, deep;
 };
@@ -12,7 +10,7 @@ struct Shades {
 Shades shadesOf(Light light) {
     switch (light) {
         case Light::Recording:
-            return {0xFF8F8A, 0xEC5157};
+            return {0xFF6B6B, 0xD13438};
         case Light::Paused:
             return {0xFFD27F, 0xF0A43C};
         case Light::Saving:
@@ -22,20 +20,8 @@ Shades shadesOf(Light light) {
         case Light::Problem:
             return {0xFFB47A, 0xF27A35};
         default:
-            return {0xCBB6FF, 0x9470EE};
+            return {0xC5C5C5, 0x5D5D5D};
     }
-}
-
-// The disc (cx, cy, r) without a second disc of radius `cut`, whose centre lies
-// `distance` away in the direction `axis` (degrees, clockwise from the right).
-void addCrescent(gp::GraphicsPath& path, float cx, float cy, float r, float cut, float distance, float axis) {
-    const float outer = std::acos(std::clamp((r * r + distance * distance - cut * cut) / (2 * r * distance), -1.f, 1.f)) * kDegrees;
-    const float inner = std::acos(std::clamp((cut * cut + distance * distance - r * r) / (2 * cut * distance), -1.f, 1.f)) * kDegrees;
-    const float x = cx + distance * std::cos(axis / kDegrees);
-    const float y = cy + distance * std::sin(axis / kDegrees);
-    path.AddArc(cx - r, cy - r, 2 * r, 2 * r, axis + outer, 360 - 2 * outer);
-    path.AddArc(x - cut, y - cut, 2 * cut, 2 * cut, axis + 180 + inner, -2 * inner);
-    path.CloseFigure();
 }
 
 }  // namespace
@@ -46,70 +32,49 @@ void drawOrb(gp::Graphics& g, gp::RectF box, const Orb& orb) {
     const float s = box.Width;
     const float cx = box.X + s / 2;
     const float cy = box.Y + s / 2;
-    const float r = 0.44f * s;
     const Shades shades = shadesOf(orb.light);
-    const float axis = 360 * orb.turn;  // the rim shines on the opposite side
-    const auto see = [&](uint32_t hex, float alpha) { return rgb(hex, alpha * orb.shown); };
-
-    const gp::SolidBrush disc(see(0x08090D, 1));
-    g.FillEllipse(&disc, cx - r, cy - r, 2 * r, 2 * r);
-    const gp::Pen edge(see(0xFFFFFF, 0.2f), (std::max)(0.75f, 0.02f * s));
-    g.DrawEllipse(&edge, cx - r, cy - r, 2 * r, 2 * r);
-
-    // Light spills over the edge, strongest in the middle of the rim.
-    for (int i = 5; i >= 1; --i) {
-        gp::Pen halo(see(orb.onLight ? shades.deep : shades.bright, (0.05f + 0.13f * orb.glow) * (1.15f - 0.15f * i)), 0.035f * s * i);
-        halo.SetLineCap(gp::LineCapRound, gp::LineCapRound, gp::DashCapFlat);
-        const float sweep = 70.f + 20.f * i;
-        g.DrawArc(&halo, cx - r, cy - r, 2 * r, 2 * r, axis + 180 - sweep / 2, sweep);
-    }
-    gp::GraphicsPath rim;
-    addCrescent(rim, cx, cy, r + 0.01f * s, r + 0.01f * s, (std::max)(0.06f * s, 1.6f), axis);
-    const gp::SolidBrush shine(orb.onLight ? see(shades.deep, 1) : mix(see(shades.bright, 1), see(0xFFFFFF, 1), 0.45f));
-    g.FillPath(&shine, &rim);
-
-    const float grow = 1 + 0.25f * orb.grow;
-    const gp::SolidBrush red(see(0xF26B6B, 1));
-    const gp::SolidBrush ink(see(shades.bright, 1));
+    const gp::Color color = rgb(orb.onLight ? shades.deep : shades.bright, orb.shown);
+    const gp::SolidBrush ink(color);
+    gp::Pen pen(color, 0.09f * s);
+    pen.SetLineCap(gp::LineCapRound, gp::LineCapRound, gp::DashCapFlat);
+    pen.SetLineJoin(gp::LineJoinRound);
     switch (orb.mark) {
         case Mark::Dot: {
-            const float d = 0.12f * s * grow;
-            g.FillEllipse(&red, cx - d, cy - d, 2 * d, 2 * d);
+            const float halo = (0.22f + 0.2f * orb.grow) * s;
+            const gp::SolidBrush soft(fade(color, 0.25f));
+            if (orb.grow > 0) g.FillEllipse(&soft, cx - halo, cy - halo, 2 * halo, 2 * halo);
+            const float d = 0.22f * s;
+            g.FillEllipse(&ink, cx - d, cy - d, 2 * d, 2 * d);
             break;
         }
         case Mark::Sound: {
-            const float w = 0.07f * s;
-            const float heights[] = {0.13f, 0.27f, 0.13f};
+            const float w = 0.1f * s;
+            const float heights[] = {0.2f, 0.42f, 0.2f};
             for (int i = 0; i < 3; ++i) {
-                const float h = (heights[i] + (i == 1 ? 0.07f : 0.13f) * orb.grow) * s;
-                fillRound(g, {cx + (i - 1) * 0.125f * s - w / 2, cy - h / 2, w, h}, w / 2, see(0xF26B6B, 1));
+                const float h = (heights[i] + (i == 1 ? 0.15f : 0.25f) * orb.grow) * s;
+                fillRound(g, {cx + (i - 1) * 0.19f * s - w / 2, cy - h / 2, w, h}, w / 2, color);
             }
             break;
         }
-        case Mark::Stop: {
-            const float d = 0.115f * s * grow;
-            fillRound(g, {cx - d, cy - d, 2 * d, 2 * d}, 0.045f * s, see(0xF26B6B, 1));
+        case Mark::Pause: {
+            const float w = 0.13f * s, h = 0.46f * s;
+            fillRound(g, {cx - 0.075f * s - w, cy - h / 2, w, h}, 0.04f * s, color);
+            fillRound(g, {cx + 0.075f * s, cy - h / 2, w, h}, 0.04f * s, color);
             break;
         }
-        case Mark::Pause: {
-            const float w = 0.085f * s, h = 0.32f * s;
-            g.FillRectangle(&ink, cx - 0.045f * s - w, cy - h / 2, w, h);
-            g.FillRectangle(&ink, cx + 0.045f * s, cy - h / 2, w, h);
+        case Mark::Busy: {
+            const float r = 0.26f * s;
+            g.DrawArc(&pen, cx - r, cy - r, 2 * r, 2 * r, 360 * orb.turn, 250);
             break;
         }
         case Mark::Tick: {
-            gp::Pen pen(see(shades.bright, 1), 0.085f * s);
-            pen.SetLineCap(gp::LineCapRound, gp::LineCapRound, gp::DashCapFlat);
-            pen.SetLineJoin(gp::LineJoinRound);
-            const gp::PointF points[] = {{cx - 0.15f * s, cy + 0.01f * s}, {cx - 0.04f * s, cy + 0.12f * s}, {cx + 0.17f * s, cy - 0.11f * s}};
+            const gp::PointF points[] = {{cx - 0.24f * s, cy + 0.02f * s}, {cx - 0.07f * s, cy + 0.19f * s}, {cx + 0.27f * s, cy - 0.17f * s}};
             g.DrawLines(&pen, points, 3);
             break;
         }
         case Mark::Alert:
-            fillRound(g, {cx - 0.045f * s, cy - 0.19f * s, 0.09f * s, 0.23f * s}, 0.04f * s, see(shades.bright, 1));
-            g.FillEllipse(&ink, cx - 0.055f * s, cy + 0.09f * s, 0.11f * s, 0.11f * s);
-            break;
-        case Mark::None:
+            fillRound(g, {cx - 0.06f * s, cy - 0.3f * s, 0.12f * s, 0.36f * s}, 0.05f * s, color);
+            g.FillEllipse(&ink, cx - 0.075f * s, cy + 0.14f * s, 0.15f * s, 0.15f * s);
             break;
     }
 }

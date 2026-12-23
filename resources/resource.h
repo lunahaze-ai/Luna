@@ -1,6 +1,6 @@
 #pragma once
 
-#define LUNA_VERSION "1.7.1"
+#define LUNA_VERSION "1.8.0"
 
 #define IDI_LUNA 1
 #define IDI_READY 2

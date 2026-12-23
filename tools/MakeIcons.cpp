@@ -2,8 +2,8 @@
 //   MakeIcons <resources\icons> <logo.png>          writes the .ico files
 //   MakeIcons <folder> <logo.png> --png             also writes a contact sheet
 //
-// Every icon is the artwork itself, only scaled. In the tray, a badge in the empty
-// corner beside the chin shows the state by colour and mark.
+// Every icon is the artwork itself, only scaled. In the tray, a badge in the
+// bottom right corner shows the state by colour and mark.
 #include "ui/Moon.h"
 
 #include <shlwapi.h>
@@ -28,7 +28,7 @@ CLSID pngEncoder() {
 }
 
 // The logo inside the artwork, without the empty margin.
-const gp::RectF kLogo(53, 58, 1146, 1159);
+const gp::RectF kLogo(14, 14, 1227, 1227);
 std::unique_ptr<gp::Bitmap> artwork;
 
 // The state badge, in pixels of the finished icon.
@@ -135,18 +135,18 @@ int wmain(int argc, wchar_t** argv) {
 
     const CLSID id = pngEncoder();
     render(512, Light::Brand)->Save((folder + L"logo.png").c_str(), &id);
-    gp::Bitmap sheet(1240, 900, PixelFormat32bppARGB);
+    gp::Bitmap sheet(1240, 680, PixelFormat32bppARGB);
     gp::Graphics g(&sheet);
     const gp::SolidBrush dark(rgb(0x1C1C1C)), light(rgb(0xF3F3F3));
-    g.FillRectangle(&light, 0, 0, 1240, 450);
-    g.FillRectangle(&dark, 0, 450, 1240, 450);
+    g.FillRectangle(&light, 0, 0, 1240, 340);
+    g.FillRectangle(&dark, 0, 340, 1240, 340);
     g.SetInterpolationMode(gp::InterpolationModeNearestNeighbor);
     g.SetPixelOffsetMode(gp::PixelOffsetModeHalf);
     const Light lights[] = {Light::Ready, Light::Recording, Light::Paused, Light::Saving, Light::Problem};
     for (int half = 0; half < 2; ++half) {
         for (int i = 0; i < 5; ++i) {
             float x = 20.f + i * 244;
-            const float y = 14.f + half * 450;
+            const float y = 14.f + half * 340;
             g.DrawImage(render(128, lights[i]).get(), x, y, 128.f, 128.f);
             for (int s : {16, 20, 24}) {  // enlarged to check the pixels
                 g.DrawImage(render(s, lights[i]).get(), x + (s == 16 ? 0 : s == 20 ? 74 : 150), y + 140, s * 4.f - (s == 24 ? 16 : 0), s * 4.f - (s == 24 ? 16 : 0));
@@ -157,14 +157,6 @@ int wmain(int argc, wchar_t** argv) {
             }
         }
     }
-    const Orb orbs[] = {{Light::Ready, Mark::Dot}, {Light::Recording, Mark::Stop, 1}, {Light::Recording, Mark::Dot, 0.6f}, {Light::Paused, Mark::Pause}, {Light::Saving, Mark::None, 0.5f, 0, 0.3f}, {Light::Saved, Mark::Tick}, {Light::Problem, Mark::Alert}};
-    g.SetSmoothingMode(gp::SmoothingModeAntiAlias);
-    for (int half = 0; half < 2; ++half)
-        for (int i = 0; i < 7; ++i) {
-            drawOrb(g, {20.f + i * 170, 355.f + half * 450, 84, 84}, orbs[i]);
-            drawOrb(g, {112.f + i * 170, 355.f + half * 450, 34, 34}, orbs[i]);
-            drawOrb(g, {118.f + i * 170, 410.f + half * 450, 18, 18}, orbs[i]);
-        }
     sheet.Save((folder + L"sheet.png").c_str(), &id);
     artwork.reset();  // before GDI+ shuts down
     return 0;

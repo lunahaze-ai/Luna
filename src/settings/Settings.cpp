@@ -117,4 +117,17 @@ bool setStartsWithWindows(bool enabled) {
                            static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
 }
 
+void updateStartupPath() {
+    std::wstring command(kMaxPath, L'\0');
+    DWORD bytes = kMaxPath * sizeof(wchar_t);
+    if (RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunValue, RRF_RT_REG_SZ, nullptr, command.data(), &bytes) != ERROR_SUCCESS) return;
+    const size_t end = command[0] == L'"' ? command.find(L'"', 1) : std::wstring::npos;
+    if (end == std::wstring::npos) return;
+    const std::wstring old = command.substr(1, end - 1), own = executablePath();
+    if (!_wcsicmp(old.c_str(), own.c_str())) return;
+    const auto folder = [](const std::wstring& path) { return path.substr(0, path.find_last_of(L'\\') + 1); };
+    if (!_wcsicmp(folder(old).c_str(), folder(own).c_str()) || GetFileAttributesW(old.c_str()) == INVALID_FILE_ATTRIBUTES)
+        setStartsWithWindows(true);
+}
+
 }  // namespace luna

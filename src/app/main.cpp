@@ -21,7 +21,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     int code = 1;
     {
         luna::Application application;
-        if (SUCCEEDED(application.create(instance, !wcsstr(arguments, luna::kBackgroundSwitch)))) code = application.run();
+        if (SUCCEEDED(application.create(instance, !wcsstr(arguments, luna::kBackgroundSwitch)))) {
+            // Not when Windows itself started this one.
+            if (!wcsstr(arguments, luna::kBackgroundSwitch)) luna::updateStartupPath();
+            code = application.run();
+        }
     }
     CoUninitialize();
     return code;

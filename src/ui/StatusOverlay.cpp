@@ -207,7 +207,7 @@ float StatusOverlay::contentWidth(gp::Graphics& g) const {
 }
 
 void StatusOverlay::drawButton(gp::Graphics& g, const gp::RectF& r, wchar_t symbol, bool hot, gp::Color ink) {
-    if (hot) fillRound(g, r, r.Height / 2, theme_.cardHover);
+    if (hot) fillRound(g, r, 4, theme_.cardHover);
     const gp::Color color = hot && theme_.highContrast ? theme_.accentText : ink;
     if (symbol) {
         drawText(g, std::wstring(1, symbol), r, 10, Weight::Symbol, color, Align::Center);
@@ -216,7 +216,7 @@ void StatusOverlay::drawButton(gp::Graphics& g, const gp::RectF& r, wchar_t symb
     }
 }
 
-// The same eclipse as in the bar. Its halo swells with the sound being recorded.
+// The dot swells with the sound being recorded.
 void StatusOverlay::drawLight(gp::Graphics& g, const gp::RectF& box, float shown) const {
     Orb orb;
     orb.shown = shown;
@@ -226,11 +226,10 @@ void StatusOverlay::drawLight(gp::Graphics& g, const gp::RectF& box, float shown
         orb.mark = Mark::Pause;
     } else if (view_ == View::Saving) {
         orb.light = Light::Saving;
-        orb.mark = Mark::None;
+        orb.mark = Mark::Busy;
         orb.turn = theme_.motion ? std::fmod(seconds() * 0.9f, 1.f) : 0;
     } else if (view_ == View::Recording) {
         orb.light = Light::Recording;
-        orb.glow = 0.35f + 0.65f * level_;
         orb.grow = level_;
         if (host_.session().soundOnly()) orb.mark = Mark::Sound;
     } else {
@@ -252,12 +251,13 @@ void StatusOverlay::drawContent(gp::Graphics& g, const gp::RectF& pill) {
         saveButton_ = {pill.GetRight() - 8 - kSaveWidth, top, kSaveWidth, 26};
         discardButton_ = {saveButton_.X - 6 - kDiscardWidth, top, kDiscardWidth, 26};
         const bool contrast = theme_.highContrast, save = hot_ == Target::Save, discard = hot_ == Target::Discard;
-        fillRound(g, saveButton_, 13, fade(mix(theme_.accent, theme_.text, save && !contrast ? 0.2f : 0), shown));
-        if (contrast && save) strokeRound(g, saveButton_, 13, theme_.text, 2);
+        fillRound(g, saveButton_, 4, fade(mix(theme_.accent, theme_.text, save && !contrast ? 0.2f : 0), shown));
+        if (contrast && save) strokeRound(g, saveButton_, 4, theme_.text, 2);
         drawText(g, L"Save", saveButton_, kText, Weight::Semibold, fade(theme_.accentText, shown), Align::Center);
-        if (discard) fillRound(g, discardButton_, 13, theme_.cardHover);
+        fillRound(g, discardButton_, 4, fade(discard ? theme_.cardHover : theme_.card, shown));
+        strokeRound(g, discardButton_, 4, fade(theme_.stroke, shown), 1);
         drawText(g, L"Discard", discardButton_, kText, Weight::Semibold,
-                 fade(contrast ? (discard ? theme_.accentText : theme_.text) : discard ? theme_.danger : theme_.textDim, shown), Align::Center);
+                 fade(contrast ? (discard ? theme_.accentText : theme_.text) : discard ? theme_.danger : theme_.text, shown), Align::Center);
         const float title = textWidth(g, kQuestion, kText, Weight::Semibold);
         drawText(g, kQuestion, {x, pill.Y, title + 2, pill.Height}, kText, Weight::Semibold, fade(theme_.text, shown));
         drawText(g, facts(), {x + title + 10, pill.Y, (std::max)(0.f, discardButton_.X - x - title - 10), pill.Height}, kText,
@@ -270,7 +270,7 @@ void StatusOverlay::drawContent(gp::Graphics& g, const gp::RectF& pill) {
             const float w = textWidth(g, label, kText, Weight::Semibold) + 12;
             box = {right - w + 6, pill.Y + pill.Height / 2 - 10, w, 20};
             const bool hot = hot_ == target;
-            if (hot) fillRound(g, box, 10, theme_.cardHover);
+            if (hot) fillRound(g, box, 4, theme_.cardHover);
             const gp::Color ink = theme_.highContrast ? (hot ? theme_.accentText : theme_.text) : theme_.accent;
             drawText(g, label, box, kText, Weight::Semibold, fade(ink, shown), Align::Center);
             right -= w;
@@ -328,7 +328,7 @@ void StatusOverlay::render() {
         const int column = host_.settings().statusPlace % 3;
         const float x = column == 0 ? kMargin : column == 1 ? (kWindowWidth - width) / 2 : kWindowWidth - kMargin - width;
         const float height = pillHeight();
-        const float radius = tall() ? 14 : height / 2;
+        const float radius = 8;
         pill_ = {x, host_.settings().statusPlace < 3 ? kMargin : kWindowHeight - kMargin - height, width, height};
 
         if (!theme_.highContrast) {

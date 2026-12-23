@@ -2,7 +2,7 @@
 .SYNOPSIS
   Builds Luna with only the Visual Studio C++ tools (no CMake needed).
 .EXAMPLE
-  scripts\build.ps1                    # dist\Luna.exe
+  scripts\build.ps1                    # dist\Luna-<version>.exe
   scripts\build.ps1 -Config Dev        # build\Dev\Luna.exe, with a diagnostics log
   scripts\build.ps1 -Tests             # also builds the test and benchmark tools
   scripts\build.ps1 -Icons             # first redraws resources\icons from resources\logo.png
@@ -68,8 +68,9 @@ try {
     }
     if ($Config -eq 'Release') {
         New-Item -ItemType Directory -Force dist | Out-Null
-        Copy-Item "$out\Luna.exe" dist\Luna.exe -Force
-        Get-Item dist\Luna.exe | Select-Object Name, Length
+        $version = (Select-String resources\resource.h -Pattern 'LUNA_VERSION "(.+)"').Matches[0].Groups[1].Value
+        Copy-Item "$out\Luna.exe" "dist\Luna-$version.exe" -Force
+        Get-Item "dist\Luna-$version.exe" | Select-Object Name, Length
     }
 }
 finally { Pop-Location }

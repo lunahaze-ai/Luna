@@ -9,11 +9,12 @@ gp::Color system(int index) {
     return c;
 }
 
-bool lightApps() {
-    DWORD value = 1;
+// The taskbar and what opens from it have their own light or dark setting.
+bool lightTaskbar() {
+    DWORD value = 0;
     DWORD size = sizeof(value);
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size);
+                 L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size);
     return value != 0;
 }
 
@@ -35,22 +36,34 @@ Theme preferences() {
     return t;
 }
 
+// The user's accent colour in the shade Windows uses for buttons on this background.
+void setAccent(Theme& t) {
+    BYTE shades[32]{};  // eight colours from light to dark: red, green, blue, unused
+    DWORD size = sizeof(shades);
+    t.accent = t.dark ? rgb(0x4CC2FF) : rgb(0x005FB8);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentPalette",
+                     RRF_RT_REG_BINARY, nullptr, shades, &size) == ERROR_SUCCESS && size == sizeof(shades)) {
+        const BYTE* c = shades + 4 * (t.dark ? 1 : 4);
+        t.accent = gp::Color(255, c[0], c[1], c[2]);
+    }
+    const int light = (299 * t.accent.GetR() + 587 * t.accent.GetG() + 114 * t.accent.GetB()) / 1000;
+    t.accentText = light > 140 ? rgb(0x000000) : rgb(0xFFFFFF);
+}
+
+// The neutral colours of Windows 11's own flyouts.
 void setDark(Theme& t) {
     t.dark = true;
-    // Night: near-black with a cool cast. Lavender marks what is chosen or pointed
-    // at, coral only what records.
-    t.window = rgb(0x101218, 0.97f);
-    t.card = rgb(0x23252E);
-    t.cardHover = rgb(0x2B2838);
-    t.stroke = rgb(0xFFFFFF, 0.2f);
-    t.track = rgb(0x3A3C47);
-    t.knob = rgb(0xB9BAC4);
-    t.text = rgb(0xF4F4F7);
-    t.textDim = rgb(0xA3A4AF);
-    t.accent = rgb(0xB79CFF);
-    t.accentText = rgb(0x14121C);
-    t.danger = rgb(0xF26B6B);
+    t.window = rgb(0x2C2C2C);
+    t.card = rgb(0xFFFFFF, 0.07f);
+    t.cardHover = rgb(0xFFFFFF, 0.07f);
+    t.stroke = rgb(0xFFFFFF, 0.11f);
+    t.track = rgb(0x5C5C5C);
+    t.knob = rgb(0xD0D0D0);
+    t.text = rgb(0xFFFFFF);
+    t.textDim = rgb(0xC5C5C5);
+    t.danger = rgb(0xFF7B7B);
     t.warning = rgb(0xFFC46B);
+    setAccent(t);
 }
 
 }  // namespace
@@ -59,20 +72,19 @@ Theme Theme::panel() {
     Theme t = preferences();
     if (t.highContrast) return t;
     setDark(t);
-    if (!lightApps()) return t;
+    if (!lightTaskbar()) return t;
     t.dark = false;
-    t.window = rgb(0xFDFDFE, 0.98f);
-    t.card = rgb(0xEFEFF4);
-    t.cardHover = rgb(0xEEE9FB);
-    t.stroke = rgb(0x1A1530, 0.16f);
-    t.track = rgb(0xD3D3DC);
+    t.window = rgb(0xF9F9F9);
+    t.card = rgb(0xFFFFFF);
+    t.cardHover = rgb(0x000000, 0.05f);
+    t.stroke = rgb(0x000000, 0.12f);
+    t.track = rgb(0x8A8A8A);
     t.knob = rgb(0xFFFFFF);
-    t.text = rgb(0x1B1B22);
-    t.textDim = rgb(0x63636F);
-    t.accent = rgb(0x6D45D0);
-    t.accentText = rgb(0xFFFFFF);
-    t.danger = rgb(0xD23B45);
-    t.warning = rgb(0x935600);
+    t.text = rgb(0x1B1B1B);
+    t.textDim = rgb(0x5D5D5D);
+    t.danger = rgb(0xC42B1C);
+    t.warning = rgb(0x8A5000);
+    setAccent(t);
     return t;
 }
 
