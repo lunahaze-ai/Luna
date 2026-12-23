@@ -14,16 +14,11 @@ constexpr wchar_t kSoundKey[] = L"SoundOnly";
 constexpr wchar_t kQualityKey[] = L"Quality";
 constexpr wchar_t kNotifyKey[] = L"NotifyAfterSaving";
 constexpr wchar_t kFloatingKey[] = L"FloatingStatus";
+constexpr wchar_t kUpdateKey[] = L"AutoUpdate";
 constexpr wchar_t kPlaceKey[] = L"FloatingStatusPlace";
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kRunValue[] = L"Luna";
 constexpr DWORD kMaxPath = 32768;
-
-std::wstring executablePath() {
-    std::wstring path(kMaxPath, L'\0');
-    path.resize(GetModuleFileNameW(nullptr, path.data(), kMaxPath));
-    return path;
-}
 
 std::wstring knownFolder(REFKNOWNFOLDERID id) {
     PWSTR raw = nullptr;
@@ -61,6 +56,12 @@ std::wstring read(const std::wstring& ini, const wchar_t* key, const wchar_t* fa
 
 }  // namespace
 
+std::wstring executablePath() {
+    std::wstring path(kMaxPath, L'\0');
+    path.resize(GetModuleFileNameW(nullptr, path.data(), kMaxPath));
+    return path;
+}
+
 std::wstring defaultFolder() {
     const std::wstring videos = knownFolder(FOLDERID_Videos);
     return (videos.empty() ? knownFolder(FOLDERID_Profile) : videos) + L"\\Luna";
@@ -76,6 +77,7 @@ Settings loadSettings() {
     s.soundOnly = GetPrivateProfileIntW(kSection, kSoundKey, 0, ini.c_str()) != 0;
     s.notifyOnSave = GetPrivateProfileIntW(kSection, kNotifyKey, 1, ini.c_str()) != 0;
     s.floatingStatus = GetPrivateProfileIntW(kSection, kFloatingKey, 1, ini.c_str()) != 0;
+    s.autoUpdate = GetPrivateProfileIntW(kSection, kUpdateKey, 1, ini.c_str()) != 0;
     const UINT place = GetPrivateProfileIntW(kSection, kPlaceKey, s.statusPlace, ini.c_str());
     if (place < 6) s.statusPlace = static_cast<int>(place);
     const std::wstring quality = read(ini, kQualityKey, L"");
@@ -99,6 +101,7 @@ bool saveSettings(const Settings& s) {
            WritePrivateProfileStringW(kSection, kQualityKey, profileFor(s.quality).name, ini.c_str()) &&
            WritePrivateProfileStringW(kSection, kNotifyKey, s.notifyOnSave ? L"1" : L"0", ini.c_str()) &&
            WritePrivateProfileStringW(kSection, kFloatingKey, s.floatingStatus ? L"1" : L"0", ini.c_str()) &&
+           WritePrivateProfileStringW(kSection, kUpdateKey, s.autoUpdate ? L"1" : L"0", ini.c_str()) &&
            WritePrivateProfileStringW(kSection, kPlaceKey, std::to_wstring(s.statusPlace).c_str(), ini.c_str());
 }
 

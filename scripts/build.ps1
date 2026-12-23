@@ -39,9 +39,9 @@ try {
         '/DUNICODE', '/D_UNICODE', '/DNOMINMAX', '/DWIN32_LEAN_AND_MEAN', '/D_WIN32_WINNT=0x0A00', '/Isrc', "/I$obj", '/MT'
     $app = if ($Config -eq 'Release') { '/O1', '/GL', '/D_HAS_EXCEPTIONS=0' } else { '/O2', '/D_HAS_EXCEPTIONS=0', '/DLUNA_DIAGNOSTICS' }
     $libs = 'mfplat.lib', 'mf.lib', 'mfuuid.lib', 'wmcodecdspuuid.lib', 'd3d11.lib', 'dxgi.lib', 'dxguid.lib', 'ole32.lib',
-        'user32.lib', 'gdi32.lib', 'shell32.lib', 'shlwapi.lib', 'advapi32.lib', 'comctl32.lib', 'gdiplus.lib', 'delayimp.lib'
+        'user32.lib', 'gdi32.lib', 'shell32.lib', 'shlwapi.lib', 'advapi32.lib', 'comctl32.lib', 'gdiplus.lib', 'delayimp.lib', 'winhttp.lib', 'bcrypt.lib', 'version.lib'
     # Loaded on first use, which keeps the idle process small.
-    $delay = 'mfplat', 'mf', 'd3d11', 'dxgi', 'comctl32', 'gdiplus' | ForEach-Object { "/DELAYLOAD:$_.dll" }
+    $delay = 'mfplat', 'mf', 'd3d11', 'dxgi', 'comctl32', 'gdiplus', 'winhttp', 'bcrypt', 'version' | ForEach-Object { "/DELAYLOAD:$_.dll" }
     $link = '/link', '/INCREMENTAL:NO', '/OPT:REF', '/OPT:ICF', '/guard:cf', '/CETCOMPAT', '/DYNAMICBASE', '/HIGHENTROPYVA', '/NXCOMPAT',
         '/DEPENDENTLOADFLAG:0x800', '/DEBUG:FULL', '/PDBALTPATH:%_PDB%', '/MANIFEST:NO'
     if ($Config -eq 'Release') { $link += '/LTCG' }

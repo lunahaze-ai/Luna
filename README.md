@@ -17,7 +17,8 @@ Until you save them elsewhere, recordings are in `Videos\Luna\Luna_YYYY-MM-DD_HH
 the icon for a small flyout: start recording, what to record, quality, your recordings and the
 settings. Right-click it for a short menu, which also has **Exit Luna**. Both use the colours of
 your Windows taskbar and your accent colour. Luna
-needs no installation, no administrator rights and no network connection.
+needs no installation and no administrator rights. It only goes online to look for updates,
+which you can turn off.
 
 | Quality | Picture up to | Frames/s up to | Video target | Audio | Good for |
 |---|---|---|---|---|---|
@@ -96,9 +97,26 @@ full-screen share.
 - When the computer sleeps, the recording pauses and continues after wake-up.
 - Settings are stored in `Luna.ini` next to the app, or in
   `%LOCALAPPDATA%\Luna` if that folder is read-only.
-- To update, exit Luna, put the new file in the same folder and open it. It keeps your
-  settings and takes over **Start with Windows**. The old file can then be deleted.
+- To update by hand, exit Luna, put the new file in the same folder and open it. It keeps
+  your settings and takes over **Start with Windows**. The old file can then be deleted.
 - Windows N editions need the Media Feature Pack from Microsoft.
+
+## Updates
+
+From version 1.9, Luna keeps itself up to date. Shortly after it starts, and then every
+twelve hours, it asks GitHub for the number of the latest release. If that is newer, it
+downloads the file, checks it and switches over once you are not using Luna: never during a
+recording or while a recording waits to be saved. A short message then tells you the new
+version. Settings, shortcuts and **Start with Windows** carry over.
+
+- Every update is signed, and Luna installs only files whose signature matches the key
+  built into it. An older version is never installed over a newer one.
+- Nothing about you or your recordings is sent. As with any download, GitHub sees your
+  internet address.
+- Turn it off in the settings under **Update automatically**; Luna then never goes online.
+- If Luna's folder is read-only for you, update by hand.
+- If you moved Luna's icon out of the hidden icons, Windows may put it back after an
+  update, because it treats the new file as a new app.
 
 ## Building
 
@@ -111,6 +129,10 @@ With only the Visual Studio tools:
 scripts\build.ps1                      # dist\Luna-<version>.exe
 scripts\build.ps1 -Config Dev -Tests   # build\Dev, with diagnostics and test tools
 ```
+
+A release consists of `Luna-<version>.exe` and `Luna-<version>.exe.sig`. The second file is
+made with `scripts\sign.ps1 dist\Luna-<version>.exe`, which needs the private key. A build
+with an empty `src/update/PublicKey.h` does not update itself.
 
 With CMake and Ninja, from an *x64 Native Tools* prompt:
 

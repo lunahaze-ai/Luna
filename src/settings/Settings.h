@@ -14,6 +14,7 @@ struct Settings {
     Quality quality = Quality::Compact;
     bool notifyOnSave = true;
     bool floatingStatus = true;
+    bool autoUpdate = true;
     int statusPlace = 5;  // 0-2 top left, centre, right; 3-5 bottom
 
     static constexpr wchar_t kPrimaryScreen[] = L"Primary";
@@ -26,6 +27,7 @@ Settings loadSettings();
 bool saveSettings(const Settings& settings);
 
 std::wstring defaultFolder();
+std::wstring executablePath();
 
 // The per-user Run key is the only source of truth for this option.
 bool startsWithWindows();

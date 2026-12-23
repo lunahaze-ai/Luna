@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Luna VERSION 1.8.0 LANGUAGES CXX RC)
+project(Luna VERSION 1.9.0 LANGUAGES CXX RC)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Luna needs MSVC targeting x64.")
@@ -43,7 +43,7 @@ target_compile_options(luna_options INTERFACE
   $<$<COMPILE_LANGUAGE:CXX>:/MP /permissive- /utf-8 /W4 /sdl /GR- /Gy /Gw /Zi /FS /guard:cf>)
 target_link_libraries(luna_options INTERFACE
   mfplat mf mfuuid wmcodecdspuuid d3d11 dxgi dxguid ole32 user32 gdi32 shell32 shlwapi advapi32
-  comctl32 gdiplus delayimp)
+  comctl32 gdiplus delayimp winhttp bcrypt version)
 
 file(GLOB_RECURSE LUNA_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
 add_executable(Luna WIN32 ${LUNA_SOURCES} ${GENERATED}/ScaleVS.h ${GENERATED}/ScalePS.h resources/Luna.rc)
@@ -54,7 +54,7 @@ target_link_options(Luna PRIVATE
   /INCREMENTAL:NO /OPT:REF /OPT:ICF /guard:cf /CETCOMPAT /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT
   /DEPENDENTLOADFLAG:0x800 /DEBUG:FULL "/PDBALTPATH:%_PDB%" /MANIFEST:NO $<$<CONFIG:Release>:/LTCG>)
 # Loaded on first use, which keeps the idle process small.
-foreach(dll mfplat mf d3d11 dxgi comctl32 gdiplus)
+foreach(dll mfplat mf d3d11 dxgi comctl32 gdiplus winhttp bcrypt version)
   target_link_options(Luna PRIVATE /DELAYLOAD:${dll}.dll)
 endforeach()
 

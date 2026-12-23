@@ -45,6 +45,7 @@ enum Id : int {
     kStartup,
     kFloating,
     kNotify,
+    kUpdate,
     kSave,
     kDiscard,
     kQualityFirst = 120,
@@ -226,7 +227,7 @@ float ControlPanel::measure() {
         case Page::Quality:
             return height + 4 * kRow + kLine;
         case Page::Settings:
-            return height + 5 * kRow;
+            return height + 6 * kRow;
     }
     return height;
 }
@@ -410,6 +411,7 @@ void ControlPanel::buildSettings(float y) {
     toggle(kFloating, L"Floating status", L"Floating status. Only you can see it", s.floatingStatus);
     toggle(kNotify, L"Notify when saved", L"Show a message when a recording is saved", s.notifyOnSave);
     toggle(kStartup, L"Start with Windows", L"Start with Windows", startsWithWindows());
+    toggle(kUpdate, L"Update automatically", L"Update automatically", s.autoUpdate);
     Control& folder = add(kFolder, Style::Row, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, {kX, y, kInner, kRow}, L"Default folder");
     folder.detail = s.folder.substr(s.folder.find_last_of(L'\\') + 1);
     if (folder.detail.empty()) folder.detail = s.folder;
@@ -496,6 +498,11 @@ void ControlPanel::onCommand(int id) {
             return;
         case kNotify:
             settings.notifyOnSave = checked();
+            host_.changeSettings(settings);
+            tick();
+            return;
+        case kUpdate:
+            settings.autoUpdate = checked();
             host_.changeSettings(settings);
             tick();
             return;

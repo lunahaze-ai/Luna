@@ -22,7 +22,7 @@ public:
     static constexpr wchar_t kWindowClass[] = L"LunaTrayWindow";
 
     // Shortcut conflicts are only mentioned when the user started Luna by hand.
-    HRESULT create(HINSTANCE instance, bool startedByHand);
+    HRESULT create(HINSTANCE instance, bool startedByHand, bool updated);
     int run();
     // Broadcast by a second instance before it exits.
     static UINT alreadyRunningMessage();
@@ -67,6 +67,8 @@ private:
     void finishDiscard();
     void decide(const std::wstring& path);
     void leaveWhenDone();
+    void scheduleUpdate(UINT milliseconds);
+    void onUpdateTimer();
     void updatePresentation();
     void updateStatus();
     // The monitor to record; empty for the entire desktop.
@@ -90,6 +92,7 @@ private:
     bool pausedBySleep_ = false;
     bool awake_ = true;
     bool exitWhenIdle_ = false;
+    DWORD update_ = 0;     // the version waiting to be installed
     bool failed_ = false;  // the last recording ended with an error
 };
 

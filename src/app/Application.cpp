@@ -6,6 +6,7 @@
 #include "../../resources/resource.h"
 #include "audio/AudioRecorder.h"
 #include "recording/RecordingFile.h"
+#include "update/Update.h"
 
 namespace luna {
 namespace {
@@ -16,11 +17,16 @@ enum Message : UINT {
     kAudioMessage,
     kDisplayMessage,
     kSaveMessage,
+    kUpdateMessage,
 };
 
 enum Hotkey : int { kStartKey = 1, kPauseKey = 2 };
 constexpr UINT_PTR kStatusTimer = 1;
 constexpr UINT_PTR kDiscardTimer = 2;
+constexpr UINT_PTR kUpdateTimer = 3;
+constexpr UINT kFirstCheck = 15 * 1000;  // leaves the start of Windows alone
+constexpr UINT kNextCheck = 12 * 60 * 60 * 1000;
+constexpr UINT kUntilIdle = 20 * 1000;
 
 std::wstring describe(HRESULT error) {
     wchar_t text[256] = L"";
@@ -44,7 +50,7 @@ UINT Application::alreadyRunningMessage() {
     return message;
 }
 
-HRESULT Application::create(HINSTANCE instance, bool startedByHand) {
+HRESULT Application::create(HINSTANCE instance, bool startedByHand, bool updated) {
     WNDCLASSEXW windowClass{};
     windowClass.cbSize = sizeof(windowClass);
     windowClass.lpfnWndProc = windowProc;
@@ -64,6 +70,8 @@ HRESULT Application::create(HINSTANCE instance, bool startedByHand) {
     updatePresentation();
     tray_->show();
     registerHotkeys(startedByHand);
+    if (updated) notify(ui::Light::Saved, L"Luna was updated", L"Version " LUNA_VERSION);
+    scheduleUpdate(kFirstCheck);
     return S_OK;
 }
 
@@ -123,7 +131,15 @@ LRESULT Application::handle(UINT message, WPARAM wParam, LPARAM lParam) {
         case kSaveMessage:
             saveRecording();
             return 0;
+        case kUpdateMessage:
+            update_ = static_cast<DWORD>(wParam);
+            if (update_) onUpdateTimer();
+            return 0;
         case WM_TIMER:
+            if (wParam == kUpdateTimer) {
+                onUpdateTimer();
+                return 0;
+            }
             if (wParam == kDiscardTimer) {
                 if (!overlay_.offers(ui::StatusOverlay::Offer::Undo)) finishDiscard();
                 return 0;
@@ -435,6 +451,7 @@ void Application::finishDiscard() {
 }
 
 void Application::changeSettings(const Settings& settings) {
+    if (settings.autoUpdate && !settings_.autoUpdate) scheduleUpdate(1000);
     settings_ = settings;
     if (!saveSettings(settings_)) notify(ui::Light::Problem, L"Settings were not saved", L"Luna.ini could not be written.");
     updateStatus();
@@ -456,6 +473,33 @@ void Application::requestExit() {
     }
     saveDialog_.cancel();  // the recording stays in the recordings folder
     leaveWhenDone();
+}
+
+void Application::scheduleUpdate(UINT milliseconds) {
+    if (update::available()) SetCoalescableTimer(window_, kUpdateTimer, milliseconds, nullptr, milliseconds / 10);
+}
+
+// Looks for an update, or installs the one that is ready as soon as Luna is not
+// being used: no recording, no open question or message, no open window.
+void Application::onUpdateTimer() {
+    update::removeOld();
+    if (!settings_.autoUpdate || exitWhenIdle_) {
+        update_ = 0;
+        KillTimer(window_, kUpdateTimer);
+        return;
+    }
+    if (!update_) {
+        scheduleUpdate(kNextCheck);
+        update::check(window_, kUpdateMessage);
+        return;
+    }
+    if (session_->active() || undecided() || saving_ || !discarded_.empty() || panel_.isOpen() || overlay_.visible()) {
+        scheduleUpdate(kUntilIdle);
+    } else if (update::install(std::exchange(update_, 0))) {
+        requestExit();
+    } else {
+        scheduleUpdate(kNextCheck);
+    }
 }
 
 void Application::leaveWhenDone() {
