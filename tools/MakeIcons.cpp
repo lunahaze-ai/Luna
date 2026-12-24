@@ -28,7 +28,7 @@ CLSID pngEncoder() {
 }
 
 // The logo inside the artwork, without the empty margin.
-const gp::RectF kLogo(14, 14, 1227, 1227);
+const gp::RectF kLogo(66, 48, 1132, 1132);
 std::unique_ptr<gp::Bitmap> artwork;
 
 // The state badge, in pixels of the finished icon.
@@ -39,6 +39,7 @@ void drawStatus(gp::Graphics& g, float s, Light light) {
     g.SetCompositingMode(gp::CompositingModeSourceCopy);  // a gap separates it from the logo
     const gp::SolidBrush nothing(gp::Color(0, 0, 0, 0));
     const float gap = (std::max)(1.f, s / 20);
+    g.FillRectangle(&nothing, x, 0.43f * s, s - x, s);  // no loose tip of the moon beside the badge
     g.FillEllipse(&nothing, x - r - gap, y - r - gap, 2 * (r + gap), 2 * (r + gap));
     g.SetCompositingMode(gp::CompositingModeSourceOver);
     const gp::SolidBrush base(rgb(colour)), white(rgb(0xFFFFFF)), ink(rgb(0x2A1500));

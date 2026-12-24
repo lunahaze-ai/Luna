@@ -1,4 +1,4 @@
-<img src="docs/logo.png" width="112" alt="Luna's logo: a golden crescent moon and a star on a dark blue tile">
+<img src="docs/logo.png" width="112" alt="Luna's logo: a golden crescent moon and a star">
 
 # Luna
 
