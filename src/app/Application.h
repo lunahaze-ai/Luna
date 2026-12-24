@@ -22,7 +22,7 @@ public:
     static constexpr wchar_t kWindowClass[] = L"LunaTrayWindow";
 
     // Shortcut conflicts are only mentioned when the user started Luna by hand.
-    HRESULT create(HINSTANCE instance, bool startedByHand, bool updated);
+    HRESULT create(HINSTANCE instance, bool startedByHand);
     int run();
     // Broadcast by a second instance before it exits.
     static UINT alreadyRunningMessage();

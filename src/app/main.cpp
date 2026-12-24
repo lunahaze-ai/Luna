@@ -33,7 +33,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     int code = 1;
     {
         luna::Application application;
-        if (SUCCEEDED(application.create(instance, !background, updated))) {
+        if (SUCCEEDED(application.create(instance, !background))) {
             // Not when Windows itself started this one.
             if (!background || updated) luna::updateStartupPath();
             code = application.run();

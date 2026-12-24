@@ -27,6 +27,7 @@ constexpr UINT_PTR kUpdateTimer = 3;
 constexpr UINT kFirstCheck = 15 * 1000;  // leaves the start of Windows alone
 constexpr UINT kNextCheck = 12 * 60 * 60 * 1000;
 constexpr UINT kUntilIdle = 20 * 1000;
+constexpr DWORD kAway = 60 * 1000;
 
 std::wstring describe(HRESULT error) {
     wchar_t text[256] = L"";
@@ -37,6 +38,12 @@ std::wstring describe(HRESULT error) {
     std::wstring result(text);
     while (!result.empty() && result.back() <= L' ') result.pop_back();
     return result + code;
+}
+
+// Nobody has touched the mouse or keyboard for a while.
+bool away() {
+    LASTINPUTINFO input{sizeof(input)};
+    return GetLastInputInfo(&input) && GetTickCount() - input.dwTime >= kAway;
 }
 
 std::wstring fileName(const std::wstring& path) { return path.substr(path.find_last_of(L'\\') + 1); }
@@ -50,7 +57,7 @@ UINT Application::alreadyRunningMessage() {
     return message;
 }
 
-HRESULT Application::create(HINSTANCE instance, bool startedByHand, bool updated) {
+HRESULT Application::create(HINSTANCE instance, bool startedByHand) {
     WNDCLASSEXW windowClass{};
     windowClass.cbSize = sizeof(windowClass);
     windowClass.lpfnWndProc = windowProc;
@@ -70,7 +77,6 @@ HRESULT Application::create(HINSTANCE instance, bool startedByHand, bool updated
     updatePresentation();
     tray_->show();
     registerHotkeys(startedByHand);
-    if (updated) notify(ui::Light::Saved, L"Luna was updated", L"Version " LUNA_VERSION);
     scheduleUpdate(kFirstCheck);
     return S_OK;
 }
@@ -493,7 +499,7 @@ void Application::onUpdateTimer() {
         update::check(window_, kUpdateMessage);
         return;
     }
-    if (session_->active() || undecided() || saving_ || !discarded_.empty() || panel_.isOpen() || overlay_.visible()) {
+    if (session_->active() || undecided() || saving_ || !discarded_.empty() || panel_.isOpen() || overlay_.visible() || !away()) {
         scheduleUpdate(kUntilIdle);
     } else if (update::install(std::exchange(update_, 0))) {
         requestExit();
