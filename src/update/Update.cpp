@@ -168,9 +168,10 @@ DWORD fetch() {
 
     const std::wstring name = std::wstring(kReleases) + L"/download/v" + format(version) + L"/Luna-" + format(version) + L".exe";
     std::vector<BYTE> signature, file;
-    if (!download(connection.get(), name + L".sig", signature) || !download(connection.get(), name, file) || !genuine(file, signature)) return 0;
     const std::wstring path = fetchedFile();
-    if (write(path, file) && versionOf(path) == version) return version;
+    if (!write(path, file)) return 0;  // a read-only folder: do not download in vain
+    if (download(connection.get(), name + L".sig", signature) && download(connection.get(), name, file) && genuine(file, signature) &&
+        write(path, file) && versionOf(path) == version) return version;
     DeleteFileW(path.c_str());
     return 0;
 }

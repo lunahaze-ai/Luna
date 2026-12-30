@@ -25,9 +25,9 @@ constexpr UINT_PTR kStatusTimer = 1;
 constexpr UINT_PTR kDiscardTimer = 2;
 constexpr UINT_PTR kUpdateTimer = 3;
 constexpr UINT kFirstCheck = 15 * 1000;  // leaves the start of Windows alone
-constexpr UINT kNextCheck = 12 * 60 * 60 * 1000;
-constexpr UINT kUntilIdle = 20 * 1000;
-constexpr DWORD kAway = 60 * 1000;
+constexpr UINT kNextCheck = 60 * 60 * 1000;
+constexpr UINT kUntilIdle = 5 * 1000;
+constexpr DWORD kAway = 10 * 1000;  // long enough not to be in the middle of something
 
 std::wstring describe(HRESULT error) {
     wchar_t text[256] = L"";
@@ -40,7 +40,7 @@ std::wstring describe(HRESULT error) {
     return result + code;
 }
 
-// Nobody has touched the mouse or keyboard for a while.
+// Nobody has touched the mouse or keyboard for a moment.
 bool away() {
     LASTINPUTINFO input{sizeof(input)};
     return GetLastInputInfo(&input) && GetTickCount() - input.dwTime >= kAway;

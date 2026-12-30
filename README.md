@@ -104,11 +104,11 @@ full-screen share.
 ## Updates
 
 From version 1.9, Luna keeps itself up to date. Shortly after it starts, and then every
-twelve hours, it asks GitHub for the number of the latest release. If that is newer, it
-downloads the file, checks it and switches over once the PC has not been touched for a
-minute: never during a recording or while a recording waits to be saved. Nothing appears on
-the screen; the settings show the version you have. Settings, shortcuts and **Start with
-Windows** carry over.
+hour, it asks GitHub for the number of the latest release. If that is newer, it
+downloads the file, checks it and switches over as soon as nobody has touched the mouse
+or keyboard for ten seconds: never during a recording or while a recording waits to be
+saved. Nothing appears on the screen; the settings show the version you have. Settings,
+shortcuts and **Start with Windows** carry over.
 
 - Every update is signed, and Luna installs only files whose signature matches the key
   built into it. An older version is never installed over a newer one.
