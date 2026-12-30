@@ -1,4 +1,4 @@
-<img src="docs/logo.png" width="112" alt="Luna's logo: a golden crescent moon and a star">
+<img src="docs/logo.png" width="112" alt="Luna's logo: a teal letter L, the corner of a screen, around a record light">
 
 # Luna
 
@@ -66,7 +66,7 @@ exit Luna or shut down.
 While Luna records, a small label at the edge of the recorded screen shows a red
 dot and the time. The dot swells with the sound being recorded. Two amber bars mean
 paused. The icon next to the clock is the plain logo when ready. Otherwise
-it has a badge in its corner: red with a dot while recording, amber with two bars when
+the round light in it changes: red with a dot while recording, amber with two bars when
 paused, blue with an arrow while saving, orange with an exclamation mark after a problem.
 
 - Point at the label to pause or stop.
@@ -143,8 +143,7 @@ cmake --build --preset release         # dist\Luna-<version>.exe
 ```
 
 Debug symbols (`Luna.pdb`) stay in the build folder. The icons
-are made from `resources/logo.png` by `tools/MakeIcons.cpp`; `scripts\build.ps1 -Icons`
-redraws them. The artwork is only scaled, never redrawn.
+and the logo are drawn by `tools/MakeIcons.cpp`; `scripts\build.ps1 -Icons` redraws them.
 
 ## Testing
 
